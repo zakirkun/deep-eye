@@ -61,7 +61,7 @@ def test_openai_rejects_placeholder_key():
 def test_claude_models_catalog():
     from ai_providers.claude_provider import CLAUDE_MODELS, _DEFAULT_MODEL
 
-    assert "claude-sonnet-4-20250514" in CLAUDE_MODELS
+    assert "claude-sonnet-4-6" in CLAUDE_MODELS
     assert "claude" in _DEFAULT_MODEL
 
 

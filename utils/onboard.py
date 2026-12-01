@@ -20,9 +20,9 @@ PROVIDERS = {
     },
     "2": {
         "key": "claude",
-        "name": "Claude (Anthropic Sonnet 4)",
+        "name": "Claude (Anthropic Sonnet 4.6)",
         "needs_key": True,
-        "default_model": "claude-sonnet-4-20250514",
+        "default_model": "claude-sonnet-4-6",
     },
     "3": {
         "key": "gemini",
