@@ -17,9 +17,8 @@ ai_providers:
   claude:
     enabled: true
     api_key: "sk-ant-your-claude-api-key-here"
-    # Messages API models: claude-sonnet-4-20250514, claude-3-7-sonnet-20250219,
-    # claude-3-5-sonnet-20241022, claude-3-5-haiku-20241022, claude-3-opus-20240229
-    model: "claude-sonnet-4-20250514"
+    # Messages API models: claude-sonnet-4-6, claude-opus-4-6, claude-haiku-4-5
+    model: "claude-sonnet-4-6"
     temperature: 0.7
     max_tokens: 2000
     timeout: 60
