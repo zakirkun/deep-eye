@@ -109,6 +109,16 @@ ai_providers:
     max_tokens: 2000
     timeout: 60
 
+  nodecode:
+    enabled: false
+    # Docs & API keys: https://nodecode.ai/docs/cyber (or set NODECODE_API_KEY env var)
+    api_key: "sk-nc-your-nodecode-api-key-here"
+    base_url: "https://api.nodecode.ai/v1"
+    model: "nodecode-cyber-v1"
+    temperature: 0.7
+    max_tokens: 2000
+    timeout: 60
+
 # Scanner Settings
 scanner:
   # Target configuration
@@ -131,7 +141,7 @@ scanner:
   quick_scan: false    # Quick scan (basic tests only)
   
   # AI Provider selection
-  ai_provider: "openai"  # Options: openai, claude, grok, ollama, mistral, openrouter, orcarouter, nvidia_nim
+  ai_provider: "openai"  # Options: openai, claude, grok, ollama, mistral, openrouter, orcarouter, nvidia_nim, nodecode
   
   # Out-of-Band Application Security Testing (OAST) callback URL
   # IMPORTANT: Set this to a server you control (e.g., Burp Collaborator, interact.sh)

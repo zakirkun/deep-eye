@@ -98,6 +98,13 @@ PROVIDERS = {
         "default_model": "nvidia/nemotron-3-ultra-550b-a55b",
         "base_url": "https://integrate.api.nvidia.com/v1",
     },
+    "14": {
+        "key": "nodecode",
+        "name": "Nodecode (Cyber v1)",
+        "needs_key": True,
+        "default_model": "nodecode-cyber-v1",
+        "base_url": "https://api.nodecode.ai/v1",
+    },
 }
 
 CORE_CHECKS = [

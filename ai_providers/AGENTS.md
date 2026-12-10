@@ -19,6 +19,7 @@ ai_providers/
 ├── orcarouter_provider.py
 ├── litellm_provider.py
 ├── nvidia_nim_provider.py
+├── nodecode_provider.py
 └── lmstudio_provider.py
 ```
 

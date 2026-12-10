@@ -136,6 +136,15 @@ class AIProviderManager:
             except Exception as e:
                 logger.warning(f"Failed to initialize NVIDIA NIM provider: {e}")
 
+        if ai_config.get("nodecode", {}).get("enabled", False):
+            try:
+                from ai_providers.nodecode_provider import NodecodeProvider
+
+                self.providers["nodecode"] = NodecodeProvider(ai_config["nodecode"])
+                logger.info("Nodecode provider initialized")
+            except Exception as e:
+                logger.warning(f"Failed to initialize Nodecode provider: {e}")
+
     def set_provider(self, provider_name: str) -> bool:
         if provider_name not in self.providers:
             logger.error(f"Provider {provider_name} not available")
