@@ -23,7 +23,9 @@ Env substitution in YAML: `${VAR}` and `${VAR:-default}` (`utils/config_loader.p
 
 Enable **one or more** providers. Active provider: `scanner.ai_provider`.
 
-Supported: `openai`, `claude`, `grok`, `ollama`, `gemini`, `openrouter`, `orcarouter`, `mistral`, `groq`, `lmstudio`, `litellm`, `nvidia_nim`.
+Supported: `openai`, `claude`, `grok`, `ollama`, `gemini`, `openrouter`, `orcarouter`, `mistral`, `groq`, `lmstudio`, `litellm`, `nvidia_nim`, [`nodecode`](https://nodecode.ai/docs/cyber).
+
+For `nodecode`, `api_key` also falls back to the `NODECODE_API_KEY` environment variable (default base URL `https://api.nodecode.ai/v1`, model `nodecode-cyber-v1`).
 
 Each block: `enabled`, `api_key` (if needed), `model`, `temperature`, `max_tokens`, `timeout`, optional `base_url`.
 
