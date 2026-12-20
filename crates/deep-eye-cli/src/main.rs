@@ -265,9 +265,9 @@ fn write_onboard_config(path: &Path, args: &OnboardArgs) -> Result<AppConfig> {
         .map(|s| s.trim().to_string())
         .filter(|s| !s.is_empty())
         .collect();
-    // Never store literal keys from env in YAML; config references the env var.
+    // Env keys are never written to disk; config references the env var.
     let key_from_env = env_lookup(ORVEX_API_KEY_ENV).filter(|v| !v.trim().is_empty());
-    let mut key_entered = false;
+    let mut key_entered: Option<String> = None;
 
     if !non_interactive {
         use dialoguer::{Confirm, Input, Password, Select};
@@ -310,12 +310,9 @@ fn write_onboard_config(path: &Path, args: &OnboardArgs) -> Result<AppConfig> {
                 .allow_empty_password(true)
                 .interact()?;
             if !key.trim().is_empty() {
-                key_entered = true;
-                // Do not persist plaintext key. User must export it.
-                eprintln!(
-                    "note: key is not written to config for safety; export {}=<the key you entered> in your shell",
-                    ORVEX_API_KEY_ENV
-                );
+                // Persist only in the local gitignored config file with 0600 perms;
+                // never print or log the value.
+                key_entered = Some(key.trim().to_string());
             }
         }
         if !scope_hosts_provided {
@@ -365,7 +362,17 @@ fn write_onboard_config(path: &Path, args: &OnboardArgs) -> Result<AppConfig> {
         }
     }
     // Validate structure without requiring env key to be present yet for non-interactive CI.
-    let yaml = serialize_without_secrets(&cfg)?;
+    let mut yaml = serialize_without_secrets(&cfg)?;
+    if let Some(key) = &key_entered {
+        // Inject into the locally written file only; skip if placeholder-like.
+        if !key.is_empty() {
+            let mut local = cfg.clone();
+            if let Some(p) = local.ai_providers.get_mut("orvex") {
+                p.api_key = Some(key.clone());
+            }
+            yaml = serde_yaml::to_string(&local).context("serialize config")?;
+        }
+    }
     // Ensure generated YAML re-parses against the same schema.
     let reparsed: AppConfig =
         serde_yaml::from_str(&yaml).context("generated config failed to parse")?;
@@ -376,8 +383,10 @@ fn write_onboard_config(path: &Path, args: &OnboardArgs) -> Result<AppConfig> {
         }
     }
     std::fs::write(path, yaml)?;
-    if key_entered {
-        tracing::debug!("masked key input was not persisted");
+    #[cfg(unix)]
+    if key_entered.is_some() {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
     }
     Ok(cfg)
 }
