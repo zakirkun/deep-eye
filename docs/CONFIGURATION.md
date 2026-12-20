@@ -234,6 +234,33 @@ osint: { hibp_api_key: "" }
 
 ---
 
+## Rust migration config + Orvex
+
+The Rust CLI reads the same `config/config.yaml` path. Orvex is exposed via
+its OpenAI-compatible API at `https://api.orvex.id/v1` (from
+`https://orvex.id/` docs). Set the key via environment, never in YAML:
+
+```bash
+export ORVEX_API_KEY="ovx_live_<your-key>"
+```
+
+```yaml
+ai_providers:
+  orvex:
+    enabled: true
+    base_url: "https://api.orvex.id/v1"
+    api_key_env: "ORVEX_API_KEY"
+    model: "orvexa/smart-chat"
+    timeout_secs: 60
+    max_retries: 2
+```
+
+Rust onboarding validates existing config at startup and rejects placeholder
+keys. Non-interactive headless path: `deep-eye onboard --non-interactive`.
+Scope is deny-by-default when `scope.enabled: true`; private/loopback targets
+are blocked unless `scope.allow_private_networks: true`. See `docs/ORVEX.md`
+and `docs/RUST_ARCHITECTURE.md`.
+
 ## Environment notes
 
 - Prefer **not** committing real `config.yaml` (secrets).

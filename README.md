@@ -201,6 +201,30 @@ reporting:
   dedupe: true
 ```
 
+## Rust migration track (agentic core)
+
+A Cargo workspace lives at the repo root alongside the legacy Python tool:
+
+```bash
+cargo build --workspace
+cargo test --workspace
+
+# First-run onboarding (interactive on a TTY, non-interactive for CI/headless)
+export ORVEX_API_KEY="ovx_live_..."
+cargo run -p deep-eye-cli -- onboard
+cargo run -p deep-eye-cli -- onboard --non-interactive --scope-hosts target.example
+
+# Validate config and list skills
+cargo run -p deep-eye-cli -- config validate
+cargo run -p deep-eye-cli -- skills list
+```
+
+The Rust CLI currently provides `onboard`, `agent`, `mcp`, `skills`, and
+`config` subcommands with a scope-checked tool registry, SQLite agent memory,
+MCP stdio/HTTP clients, and an Orvex OpenAI-compatible provider. See
+`docs/RUST_ARCHITECTURE.md` and `docs/ORVEX.md`. The Python CLI
+(`python deep_eye.py`) remains unchanged until parity is reached.
+
 ## Project structure
 
 ```
