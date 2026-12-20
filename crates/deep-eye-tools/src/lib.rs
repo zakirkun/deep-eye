@@ -60,6 +60,23 @@ impl ToolSpec {
     }
 }
 
+// Host-side built-in tools are registered statically so skills can reference them.
+deep_eye_core::register_module!(
+    "scope_check",
+    deep_eye_core::ModuleKind::Tool,
+    "Check URL against scope policy",
+    deep_eye_core::ModuleCapability::OFFLINE,
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "http_get",
+    deep_eye_core::ModuleKind::Tool,
+    "Scope-checked HTTP GET",
+    deep_eye_core::ModuleCapability::NEEDS_NETWORK
+        .union(deep_eye_core::ModuleCapability::READS_UNTRUSTED_INPUT),
+    "deep-eye-tools"
+);
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ToolCall {
     pub name: String,

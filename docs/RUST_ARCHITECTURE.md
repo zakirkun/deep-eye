@@ -27,3 +27,21 @@ crates/
 - MCP servers configured under `mcp_servers` can be inspected via `deep-eye mcp`.
 
 See `docs/adr/0001-rust-monorepo-migration.md` for rationale.
+
+
+## Module registry (auto-registration)
+
+`deep_eye_core::ModuleRegistry` collects `ModuleDescriptor` entries at link time via
+`inventory` and the `register_module!` macro. Each descriptor has an id, `ModuleKind`
+(check/pipeline/tool/skill/mcp), description, optional feature gate, `ModuleCapability`
+flags (Kali container, network, offline, LLM, untrusted input, passive-only) and owner crate.
+
+- Engine modules: `crates/deep-eye-engine/src/modules.rs`.
+- Host tools (`scope_check`, `http_get`): `crates/deep-eye-tools/src/lib.rs`.
+- Every Kali tool (`container_nmap`, ...): `crates/deep-eye-tools/src/container.rs`.
+
+Tests (`crates/deep-eye-engine/tests/modules_registry.rs`,
+`crates/deep-eye-tools/tests/module_catalog.rs`) fail if engine dispatch names or
+container tools drift from the registry. Skills and the agent consume
+`deep_eye_engine::modules::registry()`; add a module by placing `register_module!`
+next to its implementation, never by editing a central list.

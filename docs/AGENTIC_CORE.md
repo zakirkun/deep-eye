@@ -61,3 +61,18 @@ are killed on drop; HTTP client uses JSON-RPC POST. `McpServer` trait +
 `skill_directories` from config. `SKILL.md` files require YAML frontmatter with
 `name` and `description`; other markdown playbooks derive metadata from the
 first heading and trigger line. Invalid files are skipped with warnings.
+
+
+## Runtime catalog for the agent
+
+`deep_eye_agent::Agent` can be built with `with_catalog(Catalog)` and
+`with_modules(ids)`. Before each LLM turn the prompt includes:
+- `<available_skills>` annotated with readiness (ready/degraded/unavailable),
+  embedded tools/modules and missing dependencies;
+- `<runtime_catalog>` with MCP servers/tools, knowledge refs and context capabilities;
+- `<available_modules>` with engine module ids from the ModuleRegistry.
+
+The agent rejects tool names not present in the `ToolRegistry` before policy or
+execution, so the catalog and the executor agree. Scope policy is still checked by
+the tool registry for every call. MCP requirements declared by skills can be validated
+with `deep_eye_mcp::validate_skill_mcp_requirements`.

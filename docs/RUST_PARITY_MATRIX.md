@@ -177,3 +177,16 @@ transport is represented as an explicit plan and requires an external mail relay
 6. `browser_use` AI optional mode: not ported (Playwright/browser-use are optional Python deps).
 7. Python legacy remains untouched and is frozen as reference; no delete before full parity
    verification is accepted.
+
+
+## 11. Skills, defense and module registry (Rust extensions)
+
+| Area | Rust location | Status |
+|---|---|---|
+| Extended SKILL.md schema (`tools/modules/knowledge/context/mcp` + `de.*`) with readiness validation | `crates/deep-eye-skills/src/lib.rs` | Implemented |
+| Auto-registering `ModuleRegistry` (`inventory` + `register_module!`) | `crates/deep-eye-core/src/module_registry.rs`, `crates/deep-eye-engine/src/modules.rs` | Implemented |
+| Defensive modules: headers, misconfig, TLS, forensics, threat intel, hardening, mappings | `crates/deep-eye-engine/src/defense/` | Implemented (offline fixtures) |
+| Agent catalog-aware prompt + unregistered tool rejection | `crates/deep-eye-agent/src/lib.rs` | Implemented |
+| MCP skill requirement validation | `crates/deep-eye-mcp/src/lib.rs` | Implemented |
+| Skills expansion research + defensive sample skills | `docs/research/SKILLS_EXPANSION.md`, `.agents/skills/defense/` | Implemented (research + 10 samples) |
+| Live browser/Playwright, challenge solve, Frida attach, SMTP send, online NVD/OSV sync | external runtime | Gap (documented above) |

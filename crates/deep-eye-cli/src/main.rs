@@ -89,6 +89,22 @@ enum Commands {
     Scan(ScanArgs),
     /// Run offline/container tool wrappers
     Tools(ToolsArgs),
+    /// Inspect the auto-registered module/skill catalog available to skills and agents
+    Catalog(CatalogArgs),
+}
+
+#[derive(clap::Args, Debug)]
+struct CatalogArgs {
+    #[command(subcommand)]
+    action: CatalogAction,
+}
+
+#[derive(Subcommand, Debug)]
+enum CatalogAction {
+    /// List auto-registered modules (JSON)
+    Modules,
+    /// Show skills with readiness against the registered catalog
+    Skills,
 }
 
 #[derive(clap::Args, Debug)]
@@ -335,6 +351,7 @@ fn run(cli: Cli) -> Result<()> {
             rt.block_on(cmd_scan(&cli2, args))
         }
         Some(Commands::Tools(args)) => cmd_tools(args),
+        Some(Commands::Catalog(args)) => cmd_catalog(&cli.config, args),
         None => {
             if cli.url.is_some() {
                 let args = ScanArgs {
@@ -1443,6 +1460,41 @@ async fn run_mcp_stdio_server(cfg: AppConfig) -> Result<()> {
         stdout.flush().await?;
         if req.method == "shutdown" || req.method == "exit" {
             break;
+        }
+    }
+    Ok(())
+}
+
+fn cmd_catalog(config_path: &Path, args: CatalogArgs) -> Result<()> {
+    let modules = deep_eye_engine::modules::registry();
+    match args.action {
+        CatalogAction::Modules => {
+            println!("{}", serde_json::to_string_pretty(&modules.list())?);
+        }
+        CatalogAction::Skills => {
+            let cfg = load_or_prompt_config(config_path)?;
+            let mut loader = skills_from_config(&cfg)?;
+            // Build the runtime catalog from the module registry + container tools + MCP config.
+            let tool_names = ["scope_check", "http_get"]
+                .into_iter()
+                .map(String::from)
+                .chain(
+                    deep_eye_tools::container::tool_specs()
+                        .into_iter()
+                        .map(|s| s.name),
+                );
+            let mut catalog = deep_eye_skills::Catalog::new()
+                .with_tools(tool_names)
+                .with_modules(modules.ids().into_iter().map(|s| s.to_string()))
+                .with_context(["http", "offline"]);
+            let mcp_servers: Vec<String> = cfg.mcp_servers.iter().map(|m| m.name.clone()).collect();
+            catalog = catalog.with_mcp(mcp_servers, Vec::<String>::new());
+            let warnings = loader.validate(&catalog);
+            for w in warnings {
+                eprintln!("warning: {w}");
+            }
+            let report = loader.readiness_report();
+            println!("{}", serde_json::to_string_pretty(&report)?);
         }
     }
     Ok(())

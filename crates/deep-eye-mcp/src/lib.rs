@@ -78,6 +78,42 @@ pub struct McpToolInfo {
     pub input_schema: Value,
 }
 
+/// Validate skill-declared MCP requirements against the configured MCP servers/tools.
+///
+/// Returns `(satisfied, missing)`. Never panics: unknown servers/tools are
+/// reported as missing so a skill is marked unavailable instead of failing load.
+pub fn validate_skill_mcp_requirements(
+    required: &[String],
+    configured_servers: &[String],
+    available_tools: &[McpToolInfo],
+) -> (Vec<String>, Vec<String>) {
+    let mut satisfied = Vec::new();
+    let mut missing = Vec::new();
+    for req in required {
+        let req_lower = req.to_ascii_lowercase();
+        let server_match = configured_servers
+            .iter()
+            .any(|s| s.eq_ignore_ascii_case(req) || s.to_ascii_lowercase().contains(&req_lower));
+        let tool_match = available_tools
+            .iter()
+            .any(|t| t.name.eq_ignore_ascii_case(req));
+        if server_match || tool_match {
+            satisfied.push(req.clone());
+        } else {
+            missing.push(req.clone());
+        }
+    }
+    (satisfied, missing)
+}
+
+/// Expose configured/available MCP tools as a compact catalog (names + descriptions).
+pub fn available_tools_catalog(tools: &[McpToolInfo]) -> Vec<(String, String)> {
+    tools
+        .iter()
+        .map(|t| (t.name.clone(), t.description.clone()))
+        .collect()
+}
+
 /// Encode/decode newline-delimited JSON-RPC (MCP stdio framing).
 pub fn encode_message<T: Serialize>(msg: &T) -> Result<String, McpError> {
     let s = serde_json::to_string(msg).map_err(|e| McpError::Protocol(e.to_string()))?;
@@ -749,5 +785,30 @@ for line in sys.stdin:
         )
         .await;
         assert_eq!(unknown.error.unwrap().code, -32601);
+    }
+    #[test]
+    fn skill_mcp_requirements_validate_without_panic() {
+        let tools = vec![McpToolInfo {
+            name: "scope_check".into(),
+            description: "check scope".into(),
+            input_schema: serde_json::json!({"type": "object"}),
+        }];
+        let (ok, missing) = validate_skill_mcp_requirements(
+            &["deep-eye-mcp".into(), "scope_check".into()],
+            &["deep-eye-mcp".into()],
+            &tools,
+        );
+        assert_eq!(
+            ok,
+            vec!["deep-eye-mcp".to_string(), "scope_check".to_string()]
+        );
+        assert!(missing.is_empty());
+        let (_ok, missing) = validate_skill_mcp_requirements(
+            &["unknown-mcp".into()],
+            &["deep-eye-mcp".into()],
+            &tools,
+        );
+        assert_eq!(missing, vec!["unknown-mcp".to_string()]);
+        assert_eq!(available_tools_catalog(&tools).len(), 1);
     }
 }

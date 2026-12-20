@@ -158,6 +158,15 @@ kali_tool!("testssl");
 kali_tool!("wafw00f");
 kali_tool!("whatweb");
 
+// --- Defensive / blue-team modules (`defense/`) ---
+passive_check!("defense_headers");
+passive_check!("defense_misconfig");
+passive_check!("defense_tls");
+passive_check!("defense_forensics");
+passive_check!("defense_threat_intel");
+passive_check!("defense_hardening");
+passive_check!("defense_mappings");
+
 // --- Pipeline services ---
 service!(
     "http_client",

@@ -3,7 +3,7 @@ name: soc-triage
 description: Triage security alerts defensively - classify, enrich, decide, document - using the Deep Eye module catalog.
 tags: [defensive, soc, triage, blue-team]
 tools: [scope_check, http_get]
-modules: [cors_csp, compliance_mapping, secrets_scanning, waf_fingerprint, anomaly_detector]
+modules: [cors_csp, compliance_mapping, secret_scanning, waf_fingerprint, defense_mappings]
 knowledge: [docs/DEFENSE_MODULES.md, docs/MODULES.md]
 context: [offline, http]
 mcp: [deep-eye-mcp]

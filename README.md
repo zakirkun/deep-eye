@@ -35,8 +35,14 @@ bounty scope, or a CTF/lab).
   boundaries, redirect re-checks (SSRF/rebinding protection), MCP deny-by-default with
   env clearing, secret redaction before memory/prompt/provider/audit.
 - **Agentic core**: `deep-eye-agent`, `deep-eye-ai`, `deep-eye-mcp` (stdio JSON-RPC
-  server/client), `deep-eye-skills` (`SKILL.md` loader), `deep-eye-tools` (typed tools,
-  policy, audit).
+  server/client), `deep-eye-skills` (extended `SKILL.md` loader with embedded
+  tools/modules/knowledge/context/MCP and readiness validation), `deep-eye-tools`
+  (typed tools, policy, audit).
+- **Auto-registered module catalog**: `register_module!` + `inventory` collects every
+  pentest and defensive module at link time (`deep-eye catalog modules`).
+- **Defensive modules**: header/CSP analysis, misconfiguration, TLS certificate review,
+  log/forensic parsers, offline threat intel, hardening checklists, ATT&CK/Sigma/D3FEND
+  and compliance mappings.
 - **Container-backed tools**: every external pentest binary runs inside a hardened
   Kali Rolling Docker container (`docker/kali-tools`), never from the host.
 
@@ -95,7 +101,13 @@ deep-eye config validate|show|providers
 deep-eye vulndb seed|correlate NAME VERSION|links CVE-2021-44228
 deep-eye tools list|version nmap
 deep-eye onboard [--non-interactive] [--force]
+deep-eye catalog modules|skills
 ```
+
+Skills declare embedded `tools`, `modules`, `knowledge`, `context` and `mcp`; the loader
+validates them against the runtime catalog and marks each skill `ready`, `degraded` or
+`unavailable` with reasons (never panics). Add a skill under `.agents/skills/` and a
+module with `register_module!` next to its code; registration is automatic.
 
 ## Docker Kali sandbox
 

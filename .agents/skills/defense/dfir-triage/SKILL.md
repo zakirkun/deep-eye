@@ -3,8 +3,8 @@ name: dfir-triage
 description: First-responder digital forensics and incident response triage for disk, memory and log artifacts.
 tags: [defensive, dfir, incident-response, forensics]
 tools: [scope_check]
-modules: [secrets_scanning, anomaly_detector, compliance_mapping]
-knowledge: [docs/DEFENSE_MODULES.md, docs/research/03-tech-correlation.md]
+modules: [secret_scanning, defense_forensics, compliance_mapping]
+knowledge: [docs/DEFENSE_MODULES.md, docs/research/ENGINEERING_TECH_CVE_PATCH.md]
 context: [offline]
 metadata:
   de.workflow: security-ops

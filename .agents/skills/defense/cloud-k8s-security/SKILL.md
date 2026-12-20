@@ -3,7 +3,7 @@ name: cloud-k8s-security
 description: Cloud and Kubernetes posture review - IAM, storage exposure, pod security, secrets - defensive only.
 tags: [defensive, cloud, kubernetes, aws, azure, gcp]
 tools: [scope_check, http_get]
-modules: [cloud_misconfig, cors_csp, secrets_scanning, compliance_mapping, authentication]
+modules: [cloud_misconfig, cors_csp, secret_scanning, compliance_mapping, authentication]
 knowledge: [docs/DEFENSE_MODULES.md, .agents/skills/technologies/cloud_security.md]
 context: [http, offline]
 metadata:

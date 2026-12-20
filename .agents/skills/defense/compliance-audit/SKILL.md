@@ -3,7 +3,7 @@ name: compliance-audit
 description: Map technical findings to compliance frameworks (PCI DSS 4, SOC 2, ISO 27001, NIST CSF, HIPAA) with evidence.
 tags: [defensive, compliance, audit, governance]
 tools: [scope_check]
-modules: [compliance_mapping, security_misconfiguration, secrets_scanning]
+modules: [compliance_mapping, security_misconfiguration, secret_scanning]
 knowledge: [docs/DEFENSE_MODULES.md, docs/RUST_PARITY_MATRIX.md]
 context: [offline]
 metadata:

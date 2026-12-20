@@ -3,7 +3,7 @@ name: threat-hunting
 description: Hypothesis-driven threat hunting mapped to MITRE ATT&CK and D3FEND using offline telemetry.
 tags: [defensive, threat-hunting, attack, detection]
 tools: [scope_check]
-modules: [waf_fingerprint, anomaly_detector, threat_intel, log_analysis]
+modules: [waf_fingerprint, defense_threat_intel, defense_forensics]
 knowledge: [docs/DEFENSE_MODULES.md, docs/research/raw/07-security-topics.md]
 context: [offline]
 metadata:

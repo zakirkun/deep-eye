@@ -3,7 +3,7 @@ name: threat-intel
 description: Consume and produce offline threat intelligence (STIX 2.1, MISP, IOC feeds) with confidence and TLP handling.
 tags: [defensive, threat-intel, ioc, stix, misp]
 tools: [scope_check]
-modules: [threat_intel, waf_fingerprint, anomaly_detector]
+modules: [defense_threat_intel, waf_fingerprint, defense_mappings]
 knowledge: [docs/DEFENSE_MODULES.md, docs/research/raw/07-security-topics.md]
 context: [offline]
 mcp: [deep-eye-mcp]

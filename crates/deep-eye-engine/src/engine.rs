@@ -793,6 +793,55 @@ impl ScanEngine {
         if has("prototype_pollution") {
             out.extend(classic::web::check_prototype_pollution(&self.http, url, ctx).await);
         }
+        // Defensive / blue-team modules (offline analysis of the response).
+        if let Some(resp) = &ctx.response {
+            let header_pairs: Vec<(String, String)> = resp
+                .headers
+                .iter()
+                .map(|(k, v)| (k.clone(), v.clone()))
+                .collect();
+            if has("defense_headers") {
+                out.extend(crate::defense::headers::analyze(&header_pairs));
+            }
+            if has("defense_misconfig") {
+                let response = crate::defense::misconfig::Response {
+                    url,
+                    status: resp.status,
+                    headers: &header_pairs,
+                    body: resp.body.as_bytes(),
+                };
+                out.extend(crate::defense::misconfig::analyze(&response));
+            }
+            if has("defense_tls") && url.starts_with("https://") {
+                if let Some(info) = crate::defense::tls::inspect_pem(&resp.body) {
+                    out.extend(crate::defense::tls::analyze_info(
+                        &info,
+                        url::Url::parse(url)
+                            .ok()
+                            .and_then(|u| u.host_str().map(String::from))
+                            .as_deref(),
+                        crate::defense::tls::now(),
+                    ));
+                }
+            }
+            if has("defense_forensics") {
+                out.extend(crate::defense::forensics::analyze_access(&resp.body));
+                out.extend(crate::defense::forensics::analyze_auth(&resp.body));
+            }
+            if has("defense_threat_intel") {
+                let feed = crate::defense::threat_intel::parse_any(include_str!(
+                    "defense/fixtures/feed.yaml"
+                ));
+                out.extend(crate::defense::threat_intel::analyze(
+                    &feed, &resp.body, url,
+                ));
+            }
+            if has("defense_hardening") {
+                let report =
+                    crate::defense::hardening::web(&crate::defense::fixtures::hardening_snapshot());
+                out.extend(report.findings());
+            }
+        }
         if has("secret_scanning") {
             if let Some(resp) = &ctx.response {
                 out.extend(secrets::scan_content(
@@ -950,6 +999,18 @@ impl ScanEngine {
             crate::compliance::enrich_vulnerabilities(&mut out, &self.config.compliance_frameworks);
         }
         crate::compliance::enrich_cvss_cwe(&mut out);
+        if has("defense_mappings") {
+            for v in out.iter_mut() {
+                let m = crate::defense::mappings::map(v);
+                v.extra.insert(
+                    "attack_techniques".into(),
+                    serde_json::to_value(&m.attack).unwrap_or(Value::Null),
+                );
+                v.extra.insert("d3fend".into(), serde_json::json!(m.d3fend));
+                v.extra
+                    .insert("sigma".into(), serde_json::json!(m.sigma.to_yaml()));
+            }
+        }
         out
     }
 

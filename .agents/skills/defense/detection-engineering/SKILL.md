@@ -3,7 +3,7 @@ name: detection-engineering
 description: Write, review and tune Sigma/YARA/Suricata detections with offline test fixtures and ATT&CK coverage mapping.
 tags: [defensive, detection, sigma, yara, suricata]
 tools: [scope_check]
-modules: [compliance_mapping, anomaly_detector]
+modules: [compliance_mapping, defense_mappings]
 knowledge: [docs/DEFENSE_MODULES.md, docs/research/raw/07-security-topics.md]
 context: [offline]
 metadata:

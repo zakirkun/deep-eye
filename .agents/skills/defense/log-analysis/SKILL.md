@@ -3,7 +3,7 @@ name: log-analysis
 description: Parse and analyze auth, web, EDR and cloud logs for anomalies, brute force, scanners and data exfil patterns.
 tags: [defensive, logs, forensics, detection]
 tools: [scope_check]
-modules: [anomaly_detector, threat_intel, secrets_scanning]
+modules: [defense_forensics, defense_threat_intel, secret_scanning]
 knowledge: [docs/DEFENSE_MODULES.md]
 context: [offline]
 metadata:
