@@ -1,9 +1,18 @@
 //! Core primitives for the Rust Deep Eye port: config, scope, redaction, and memory.
 
 pub mod config;
+pub mod cpe;
 pub mod memory;
 pub mod redact;
 pub mod scope;
+pub mod tech;
+pub mod version;
+pub mod vuln;
+
+pub use cpe::Cpe23;
+pub use tech::{normalize_technology, Technology};
+pub use version::{compare_versions, VersionRange};
+pub use vuln::{correlate, open_in_memory, CatalogError, Correlation, ProductKey, SCHEMA_SQL};
 
 pub use config::{
     default_max_tokens, default_orvex_base_url, default_temperature, default_timeout_secs,
