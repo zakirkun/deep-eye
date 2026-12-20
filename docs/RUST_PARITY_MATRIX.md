@@ -1,8 +1,9 @@
 # Python -> Rust Parity Matrix
 
 Date: 2026-12-20. Branch: `feat/rust-monorepo-agentic-core`.
-Python legacy (`deep_eye.py`, `core/`, `modules/`, `utils/`, `ai_providers/`) is frozen
-reference for compatibility; do not delete it. Status values: **Implemented** (Rust code +
+Python legacy (`deep_eye.py`, `core/`, `modules/`, `utils/`, `ai_providers/`) lived in this repo
+until the Rust migration; it is preserved at git tag `legacy-python-v1.4.0` as frozen reference.
+The Python source is no longer in the working tree. Status values: **Implemented** (Rust code +
 tests), **Container** (implemented via Docker Kali runtime, no host binaries), **Partial**
 (implemented core path, documented external/runtime gap).
 

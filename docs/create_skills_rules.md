@@ -458,7 +458,7 @@ print(read_skill('sql_injection')[:400])
 **3. Unit tests:**
 
 ```text
-pytest tests/test_proxy_skills.py -q
+cargo test --workspace --locked   # Rust test suite
 ```
 
 If the path is listed in `<available_skills>` and `read_skill` returns content, the skill is working.

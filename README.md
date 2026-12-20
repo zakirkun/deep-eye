@@ -1,294 +1,152 @@
 <p align="center">
-  <a href="https://trendshift.io/repositories/24003?utm_source=repository-badge&amp;utm_medium=badge&amp;utm_campaign=badge-repository-24003" target="_blank" rel="noopener noreferrer"><img src="https://trendshift.io/api/badge/repositories/24003" alt="zakirkun%2Fdeep-eye | Trendshift" width="250" height="55"/></a>
-  <br />
   <img src="./assets/logo.png" height="300">
 </p>
 
 <h1 align="center">Deep Eye</h1>
 
 <p align="center">
-  Advanced AI-Driven Penetration Testing Tool
+  AI-driven, scope-gated security assessment tooling in Rust
 </p>
 
 <p align="center">
-  <img src="https://img.shields.io/badge/version-1.4.0-blue" alt="Version">
-  <img src="https://img.shields.io/badge/python-3.8+-green" alt="Python">
-  <img src="https://img.shields.io/badge/license-MIT-green" alt="License">
-  <img src="https://img.shields.io/badge/code_name-Hanzou-purple" alt="Code Name">
+  <img src="https://img.shields.io/badge/language-Rust-orange" alt="Rust">
+  <img src="https://img.shields.io/badge/license-MIT-blue" alt="License">
+  <img src="https://img.shields.io/badge/use-authorized%20only-red" alt="Authorized use only">
 </p>
 
----
+Deep Eye is an AI-driven web/API security assessment toolkit. The scanner, checks,
+pipeline, reporting, skills, MCP server and agentic loop are implemented in Rust. It is
+intended **only** for authorized testing (your own systems, a signed engagement, a bug
+bounty scope, or a CTF/lab).
 
-Deep Eye orchestrates multiple AI providers (OpenAI, Claude, Grok, Gemini, OLLAMA, Groq, Mistral, OpenRouter, OrcaRouter, LiteLLM, LM Studio) for intelligent payload generation, scans targets for **50+** vulnerability checks, and produces professional reports with compliance mapping, dedupe, and retest workflows.
+> The previous Python implementation (v1.4.0 "Hanzou") is preserved at tag
+> `legacy-python-v1.4.0` for reference. This branch contains the Rust implementation.
 
 ## Features
 
-- **Multi-AI Provider Support** — Failover across 11 providers (`generate()` abstraction)
-- **50+ Vulnerability Checks** — SQLi, XSS, SSRF, JWT deep, IDOR, GraphQL deep, CORS/CSP, supply-chain JS, and more
-- **OpenAPI Ingest** — Seed crawl from OpenAPI/Swagger specs
-- **Context-Aware Payloads** — WAF fingerprint, tech stack, CVE-aware generation
-- **CVE Intelligence** — RAG-indexed CVE DB (NVD/MITRE/Exploit-DB patterns)
-- **AI Triage & Evidence** — FP filtering, per-finding evidence summaries, FP replay
-- **Bug Bounty Report Writer** — Auto-generates HackerOne-style Markdown reports per vulnerability
-- **AI Attack Planner** — Optional post-recon check order / budget
-- **Nuclei-Style Templates** — YAML matchers/extractors under `templates/`
-- **Auth Helpers** — Login macro replay, multi-role session store
-- **CAPTCHA Detection** — reCAPTCHA, hCaptcha, Cloudflare Turnstile, Arkose; challenge solver + skip
-- **Browser Automation** — Playwright (+ optional Browser Use AI)
-- **Intercepting Proxy** — mitmproxy/mitmweb integration
-- **Compliance Mapping** — PCI-DSS v4, SOC2 CC, ISO 27001:2022
-- **Export Formats** — HTML, PDF, JSON, SARIF, JUnit, CSV, XLSX
-- **Scan Diff & Retest** — Diff baselines; `--retest-new` keeps only new findings
-- **NL Scope** — `--scope-nl` natural-language allow/deny
-- **Finding Dedupe** — Fingerprint collapse for cleaner reports
-- **Notifications** — Email / Slack / Discord
+- **Scan engine** (`deep-eye-engine`): crawl, OpenAPI seeding, 60+ check names, built-in and
+  feature checks, compliance mapping, CVSS/CWE enrichment, dedupe/fingerprinting, scan diff
+  and retest-new, 7 report formats (html, pdf, json, sarif, junit, csv, xlsx).
+- **AI pipeline**: Orvex as the primary hardened provider, OpenAI-compatible providers
+  (OpenAI, Claude-compatible endpoints, Grok, Gemini, OpenRouter, Mistral, Groq, Ollama,
+  LM Studio, LiteLLM, NVIDIA NIM, Requesty, OrcaRouter), failover, payload generation,
+  AI planner, evidence summaries, triage, bug-bounty writer.
+- **Safety first**: scope policy enforced on every URL argument and at execution
+  boundaries, redirect re-checks (SSRF/rebinding protection), MCP deny-by-default with
+  env clearing, secret redaction before memory/prompt/provider/audit.
+- **Agentic core**: `deep-eye-agent`, `deep-eye-ai`, `deep-eye-mcp` (stdio JSON-RPC
+  server/client), `deep-eye-skills` (`SKILL.md` loader), `deep-eye-tools` (typed tools,
+  policy, audit).
+- **Container-backed tools**: every external pentest binary runs inside a hardened
+  Kali Rolling Docker container (`docker/kali-tools`), never from the host.
+
+## Workspace
+
+| Crate | Responsibility |
+|---|---|
+| `deep-eye-core` | Config, scope policy, redaction, memory, CPE/version/tech/CVE correlation, YAML, time |
+| `deep-eye-engine` | Scan lifecycle, checks, HTTP client, crawl, pipeline services, AI features, reports |
+| `deep-eye-ai` | LLM provider adapters, router/failover, retry, redaction |
+| `deep-eye-agent` | Agentic loop (plan -> tool -> observe -> report) with bounded memory |
+| `deep-eye-tools` | Tool trait/registry, policy enforcement, audit log, Kali container runtime |
+| `deep-eye-mcp` | MCP stdio client/server (JSON-RPC 2.0) |
+| `deep-eye-skills` | `SKILL.md` discovery/parsing |
+| `deep-eye-cli` | `deep-eye` binary: scan, agent, mcp, skills, config, vulndb, tools, onboard |
 
 ## Requirements
 
-- Python 3.8+
-- At least one AI provider API key (or local OLLAMA)
-- Playwright (optional, browser tests / challenge solve)
-- `curl_cffi` (optional, `tls_evasion`)
+- Rust stable (see `rust-toolchain.toml`), `cargo`
+- Docker (only for the Kali tool container)
 
-## Installation
-
-**Windows:**
-```powershell
-.\scripts\install.ps1
-# uses .deep-venv
-```
-
-**Linux/Mac:**
-```bash
-chmod +x scripts/install.sh && ./scripts/install.sh
-source .deep-venv/bin/activate
-```
-
-**Manual:**
-```bash
-pip install -r requirements.txt
-cp config/config.example.yaml config/config.yaml
-# Edit config.yaml with API keys
-```
-
-First launch without config runs the interactive wizard.
-
-**Browser automation (optional):**
-```bash
-pip install playwright && playwright install chromium
-```
-
-## Usage
-
-### Basic Scan
-
-```bash
-python deep_eye.py -u https://target.com
-```
-
-### With Configuration File
-
-```bash
-python deep_eye.py -c config/config.yaml
-```
-
-### Verbose / Multi-format
-
-```bash
-python deep_eye.py -u https://target.com -v
-python deep_eye.py -u https://target.com --formats junit,csv,xlsx
-```
-
-### Natural-language scope
-
-```bash
-python deep_eye.py -u https://target.com --scope-nl "only /api/* no /logout host target.com"
-```
-
-### Scan Diffing
-
-```bash
-python deep_eye.py --diff baseline.json current.json --diff-format html --diff-output diff_report.html
-```
-
-### Retest only new findings
-
-```bash
-python deep_eye.py -u https://target.com --retest-new baseline.json
-```
-
-### CLI Reference
-
-| Flag | Description |
-|------|-------------|
-| `-u, --url` | Target URL (overrides config) |
-| `-c, --config` | Config file path (default: `config/config.yaml`) |
-| `-v, --verbose` | Verbose output |
-| `--version` | Show version |
-| `--no-banner` | Disable ASCII banner |
-| `--formats` | Comma-separated: `html,pdf,json,junit,csv,xlsx,sarif` |
-| `--diff` | Diff two scan JSON files (`BASELINE` `CURRENT`) |
-| `--diff-output` | Diff report path |
-| `--diff-format` | `html`, `json`, or `csv` |
-| `--retest-new` | After scan, keep only findings new vs baseline JSON |
-| `--scope-nl` | Natural-language scope string |
-| `--setup` | Run interactive config setup wizard and exit |
-| `--setup-force` | With `--setup`, overwrite existing config without extra prompt |
-
-## Configuration
-
-All behavior is controlled via `config/config.yaml`. See **[docs/CONFIGURATION.md](docs/CONFIGURATION.md)** and `config/config.example.yaml`.
-
-### AI Providers
-
-```yaml
-ai_providers:
-  openai:
-    enabled: true
-    api_key: "sk-..."
-    model: "gpt-4o"
-  ollama:
-    enabled: true
-    base_url: "http://localhost:11434"
-    model: "llama2"
-```
-
-Supported: `openai`, `claude`, `grok`, `ollama`, `gemini`, `openrouter`, `orcarouter`, `requesty`, `mistral`, `groq`, `lmstudio`, `litellm`, `nvidia_nim`
-
-### Scanner Settings
-
-```yaml
-scanner:
-  target_url: "https://target.com"
-  default_threads: 5
-  default_depth: 2
-  enable_recon: true
-  ai_provider: "openai"
-```
-
-### Vulnerability Checks
-
-```yaml
-vulnerability_scanner:
-  enabled_checks:
-    - sql_injection
-    - xss
-    - ssrf
-    - cors_csp
-    - jwt_deep
-    - idor
-    - graphql_deep
-    # full list in config.example.yaml
-  payload_generation:
-    use_ai: true
-    context_aware: true
-```
-
-### OpenAPI / AI pipeline (optional)
-
-```yaml
-openapi:
-  enabled: true
-  source: "https://target.com/openapi.json"
-
-ai_planner: { enabled: true }
-ai_triage: { enabled: true }
-evidence_summary: { enabled: true, min_severity: high }
-fp_replay: { enabled: true }
-
-reporting:
-  formats: [html, json]
-  dedupe: true
-```
-
-## Rust migration track (agentic core)
-
-A Cargo workspace lives at the repo root alongside the legacy Python tool:
+## Build
 
 ```bash
 cargo build --workspace
-cargo test --workspace
-
-# First-run onboarding (interactive on a TTY, non-interactive for CI/headless)
-export ORVEX_API_KEY="ovx_live_..."
-cargo run -p deep-eye-cli -- onboard
-cargo run -p deep-eye-cli -- onboard --non-interactive --scope-hosts target.example
-
-# Validate config and list skills
-cargo run -p deep-eye-cli -- config validate
-cargo run -p deep-eye-cli -- skills list
+cargo build --release -p deep-eye-cli
 ```
 
-The Rust CLI currently provides `onboard`, `agent`, `mcp`, `skills`, and
-`config` subcommands with a scope-checked tool registry, SQLite agent memory,
-MCP stdio/HTTP clients, and an Orvex OpenAI-compatible provider. See
-`docs/RUST_ARCHITECTURE.md` and `docs/ORVEX.md`. The Python CLI
-(`python deep_eye.py`) remains unchanged until parity is reached.
+## Quick start
 
-## Project structure
-
-```
-deep-eye/
-├── deep_eye.py           # CLI
-├── core/                 # Engine, scanner, reports, plugins
-├── ai_providers/         # Provider adapters
-├── modules/              # Attack + pipeline modules
-├── utils/                # HTTP, exports, compliance, scope, fingerprints
-├── config/               # config.example.yaml
-├── templates/            # Nuclei-style YAML templates
-├── plugins/              # Custom PluginBase plugins
-├── .agents/skills/       # Agent skills (pentest, bounty, red/blue, ctf)
-├── proxy/                # Skill discovery loader
-├── scripts/              # CVE DB + RAG builders
-├── tests/                # pytest suite
-├── data/                 # SQLite + auth_sessions + RAG index
-└── docs/                 # Full documentation
+```bash
+cargo run -p deep-eye-cli -- onboard          # first-run config (interactive or headless)
+export ORVEX_API_KEY=<your-key>
+cargo run -p deep-eye-cli -- -u https://target.example --formats html,json
 ```
 
-## Documentation
+`config/config.example.yaml` documents every key. Never commit real API keys
+(`config/config.yaml` is gitignored).
 
-| Doc | Content |
-|-----|---------|
-| [docs/QUICKSTART.md](docs/QUICKSTART.md) | Install + first scan |
-| [docs/CONFIGURATION.md](docs/CONFIGURATION.md) | Full YAML reference |
-| [docs/MODULES.md](docs/MODULES.md) | Module catalog |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | Layers + contracts |
-| [docs/SCAN_FLOW.md](docs/SCAN_FLOW.md) | Phase pipeline |
-| [docs/SKILLS.md](docs/SKILLS.md) | Agent skills (pentest / bounty / red / blue / CTF) |
-| [CLAUDE.md](CLAUDE.md) | Agent/dev patterns |
-| [AGENTS.md](AGENTS.md) | Hierarchical agent map |
+## CLI
+
+Global flags (Python-CLI compatible): `-u/--url`, `-c/--config`, `-v/--verbose`,
+`--version`, `--no-banner`, `--formats`, `--diff BASELINE CURRENT`, `--diff-output`,
+`--diff-format`, `--retest-new BASELINE`, `--scope-nl`, `--setup`, `--setup-force`,
+`--json`.
+
+Subcommands:
+
+```bash
+deep-eye scan -u https://target.example --formats sarif,junit
+deep-eye agent --goal "assess /api/v1 for IDOR" --max-steps 6
+deep-eye mcp serve            # MCP server over stdio
+deep-eye mcp servers|tools --server NAME|call --server NAME --tool T --args '{}'
+deep-eye skills list|show NAME
+deep-eye config validate|show|providers
+deep-eye vulndb seed|correlate NAME VERSION|links CVE-2021-44228
+deep-eye tools list|version nmap
+deep-eye onboard [--non-interactive] [--force]
+```
+
+## Docker Kali sandbox
+
+All external pentest tools live in one image; the host needs no pentest binaries.
+
+```bash
+scripts/build-kali-tools.sh
+# or
+docker build -t deep-eye/kali-tools:latest -f docker/kali-tools/Dockerfile .
+```
+
+The runtime (`deep-eye-tools::container`) invokes `docker run` with an argv array
+(never a shell string), `--cap-drop ALL`, `no-new-privileges`, non-root user,
+read-only root, pids/memory/cpu limits, no host mounts or docker socket, an explicit
+env allowlist, scope checked **before** the container starts, timeout + output caps.
+See `docs/KALI_DOCKER.md` for the curated toolset and security notes.
 
 ## Testing
 
 ```bash
-pip install -r requirements-dev.txt
-pytest
-pytest tests/test_features_1_19.py -v
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo deny check      # needs cargo-deny
+cargo audit           # needs cargo-audit
+scripts/ci.sh         # local mirror of CI (SKIP_AUDIT=1 to skip deny/audit)
 ```
 
-## Scripts
+Tests use mock HTTP servers, fake Docker scripts and mock LLM transports; no real
+targets are contacted.
 
-```bash
-python scripts/update_cve_database.py
-python scripts/build_cve_rag_index.py
-```
+## Parity status
 
-## Legal Disclaimer
+`docs/RUST_PARITY_MATRIX.md` is the honest, per-feature Python -> Rust matrix with
+remaining gaps: browser automation (Playwright), challenge solver, TLS evasion
+(curl_cffi impersonation), live Frida attach, SMTP delivery, scan checkpoint/resume,
+online NVD/OSV sync + RAG. Everything else in the legacy feature inventory has a Rust
+path.
 
-Deep Eye is for **authorized security testing only**.
+## Documentation
 
-- Only use on systems you own or have explicit written permission to test
-- Unauthorized access is illegal
-- Users are responsible for compliance with applicable laws
-- Authors assume no liability for misuse
+`docs/QUICKSTART.md`, `docs/CONFIGURATION.md`, `docs/ARCHITECTURE.md`,
+`docs/SCAN_FLOW.md`, `docs/MODULES.md`, `docs/SKILLS.md`, `docs/DEPENDENCY_POLICY.md`,
+`docs/RUST_PARITY_MATRIX.md`, `docs/KALI_DOCKER.md`.
+
+## Legal
+
+Use only against systems you own or are explicitly authorized to test. You are
+responsible for complying with applicable law (CFAA, UK CMA, and local equivalents).
+This is not legal advice.
 
 ## License
 
-MIT License. See [LICENSE](LICENSE).
-
-## Links
-
-- [Changelog](CHANGELOG.md)
-- [Contributing](CONTRIBUTING.md)
-- [Security](SECURITY.md)
-- [Issues](https://github.com/zakirkun/deep-eye/issues)
+MIT

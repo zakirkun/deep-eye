@@ -1,7 +1,7 @@
 # Rust Architecture (migration track)
 
-Rust workspace lives at repo root (`Cargo.toml`) alongside legacy Python.
-Python CLI (`deep_eye.py`) is unchanged.
+Rust workspace lives at repo root (`Cargo.toml`).
+The Python CLI (`deep_eye.py`) has been removed from this branch; legacy Python is preserved at tag `legacy-python-v1.4.0`.
 
 ## Crate layout
 

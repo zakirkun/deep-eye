@@ -1,99 +1,65 @@
-# PROJECT KNOWLEDGE BASE
+# PROJECT KNOWLEDGE BASE (Rust)
 
-**Generated:** 2026-07-15  
-**Branch:** dev/hanzou  
-**Version:** 1.4.0 Hanzou
+**Branch:** `feat/rust-monorepo-agentic-core`
+**Stack:** Rust workspace (stable, see `rust-toolchain.toml`), Docker for Kali tools.
+Python legacy is preserved at tag `legacy-python-v1.4.0` (frozen reference, not active).
 
 ## OVERVIEW
-
-AI-driven pentest tool (Python 3.8+). Multi-provider AI payloads → crawl/OpenAPI seed → 50+ checks → dedupe → RAG/compliance/triage → reports. Sync `requests` + `ThreadPoolExecutor`.
+Authorized-use security scanner + agentic core: scope-gated HTTP crawl/OpenAPI seed ->
+60+ check names -> dedupe/fingerprint -> AI triage/evidence/bounty -> compliance/CVE
+enrichment -> reports (html/pdf/json/sarif/junit/csv/xlsx). External pentest binaries run
+only inside the hardened Kali container.
 
 ## STRUCTURE
-
 ```
 deep-eye/
-├── deep_eye.py          # CLI: -u/-c/-v/--formats/--diff*/--retest-new/--scope-nl
-├── core/                # ScannerEngine, VulnerabilityScanner, payloads, reports, plugins
-├── ai_providers/        # generate() + AIProviderManager
-├── modules/             # Attack + pipeline modules (see docs/MODULES.md)
-├── utils/               # HTTP, scope, OAST, exports, fingerprint, nl_scope
-├── config/              # config.example.yaml = source of truth
-├── templates/           # Nuclei-style YAML (exposures/, misconfig/)
-├── plugins/             # PluginBase drop-ins
-├── .agents/skills/      # Skills: workflows + vulnerabilities/payloads/tools (loader: proxy/system.py)
-├── proxy/               # system.py skill discovery → <available_skills>
-├── scripts/             # CVE DB + RAG index
-├── tests/               # pytest (+ e2e_litellm.py script)
-├── docs/                # User docs (CONFIGURATION, MODULES, ARCHITECTURE, …)
-├── data/                # SQLite + auth_sessions + RAG pickle
-└── reports/             # Scan output (gitignored)
+├── Cargo.toml                 # workspace: 8 crates
+├── crates/
+│   ├── deep-eye-core/         # config, scope, redact, memory, CPE/version/tech/CVE, YAML, time
+│   ├── deep-eye-engine/       # ScanEngine, checks, HTTP, crawl, pipeline, AI, formats
+│   ├── deep-eye-ai/           # provider adapters, router/failover, retry, redaction
+│   ├── deep-eye-agent/        # agentic loop
+│   ├── deep-eye-tools/        # tool registry/policy/audit + Kali container runtime
+│   ├── deep-eye-mcp/         # MCP stdio JSON-RPC client/server
+│   ├── deep-eye-skills/       # SKILL.md loader
+│   └── deep-eye-cli/         # `deep-eye` binary
+├── docker/kali-tools/         # Kali Rolling tooling image (no host pentest binaries)
+├── .agents/skills/            # Skills (markdown)
+├── config/config.example.yaml # config source of truth
+├── templates/                 # example Nuclei-style YAML data
+├── docs/                      # QUICKSTART, CONFIGURATION, ARCHITECTURE, RUST_PARITY_MATRIX, ...
+├── scripts/                   # build-kali-tools.sh, ci.sh
+└── assets/                    # logos/screenshots
 ```
 
 ## WHERE TO LOOK
-
-| Task | Location | Notes |
-|------|----------|-------|
-| CLI / retest / NL scope | `deep_eye.py` | `--retest-new`, `--scope-nl` |
-| Scan lifecycle | `core/scanner_engine.py` | Crawl, OpenAPI, planner, post-process |
-| Per-URL checks | `core/vulnerability_scanner.py` | `_check_*` + `_feature_testers` |
-| Feature modules | `modules/<name>/` | cors_csp, jwt_deep, idor, … |
-| Dedupe fingerprints | `utils/finding_fingerprint.py` | `reporting.dedupe` |
-| NL scope | `utils/nl_scope.py` | → `scope` config |
-| OpenAPI seed | `modules/openapi_ingest/` | `openapi.enabled` |
-| Auth roles | `modules/auth_session/` | multi-cookie roles |
-| AI planner / evidence / FP replay | `modules/ai_planner/`, `evidence_summary/`, `fp_replay/` | post-scan pipeline |
-| Templates | `modules/template_engine/` + `templates/` | config `templates` |
-| Challenge / login / captcha / proxy | respective `modules/*` | config-gated in engine |
-| Exports | `utils/exports/` | junit/csv/xlsx/diff |
-| Agent skills | `.agents/skills/` | workflows + vulnerabilities/payloads/tools; loader `proxy/system.py` |
-| Full knobs | `config/config.example.yaml` | |
-
-## CODE MAP
-
-| Symbol | Location | Role |
-|--------|----------|------|
-| `main` | `deep_eye.py` | CLI, onboard, retest filter |
-| `ScannerEngine` | `core/scanner_engine.py` | Lifecycle owner |
-| `VulnerabilityScanner` | `core/vulnerability_scanner.py` | Per-URL checks |
-| `AIPayloadGenerator` | `core/ai_payload_generator.py` | AI/static payloads + OAST URL |
-| `ReportGenerator` | `core/report_generator.py` | HTML/PDF/JSON + formats |
-| `AIProviderManager` | `ai_providers/provider_manager.py` | Failover `generate()` |
-| `dedupe_findings` | `utils/finding_fingerprint.py` | Collapse dupes |
-| `parse_nl_scope` | `utils/nl_scope.py` | NL → scope dict |
-| `ScopeManager` | `utils/scope_manager.py` | Host/path/port allow |
-
-**Flow:** CLI → engine → (login) → recon? → crawl + OpenAPI? → planner? → scan_url (checks) → dedupe → FP replay → evidence summary → RAG → compliance → triage → bounty → report → checkpoint.
+| Task | Location |
+|---|---|
+| CLI flags/subcommands | `crates/deep-eye-cli/src/main.rs` |
+| Scan lifecycle/wiring | `crates/deep-eye-engine/src/engine.rs` |
+| Checks | `crates/deep-eye-engine/src/checks/` |
+| HTTP/rate limit/retry | `crates/deep-eye-engine/src/http.rs` |
+| Crawl/filter | `crates/deep-eye-engine/src/crawl.rs` |
+| Reports/export/diff | `crates/deep-eye-engine/src/formats/`, `diff.rs` |
+| AI features | `crates/deep-eye-engine/src/ai/` |
+| Scope/redaction/config | `crates/deep-eye-core/src/` |
+| Tool safety/container | `crates/deep-eye-tools/src/` |
+| MCP | `crates/deep-eye-mcp/src/lib.rs` |
+| Parity status | `docs/RUST_PARITY_MATRIX.md` |
 
 ## CONVENTIONS
-
-- Config-driven; extend YAML not CLI for scan knobs (CLI only thin flags above).
-- Vuln dict: `type`, `severity`, `url`, `parameter`, `payload`, `evidence`, `remediation` (+ optional fingerprint).
-- Module: `(http_client, config)`, `scan(url, context=None) -> List[Dict]`.
-- Feature checks: add to `_feature_testers` list in `vulnerability_scanner.py` + `enabled_checks`.
-- Extra engine modules (dirb/port/…): `_init_extra_module_testers`.
-- Paths: `pathlib.Path`. PDF: ReportLab. Venv: `.deep-venv/`.
-
-## ANTI-PATTERNS
-
-- Unauthorized targets.
-- Full async rewrite without dedicated Group I branch.
-- WeasyPrint as default PDF.
-- Inventing result keys that break report/export/diff.
-- Skipping `enabled_checks` / config gates.
-- Committing secrets in `config.yaml`.
-- Growing `vulnerability_scanner.py` instead of new `modules/`.
+- Authorized-use only; never scan third-party targets.
+- Scope every URL (fail closed); private/loopback blocked unless allowed.
+- External tools only via `docker run` argv arrays, never host binaries.
+- Redact secrets before logs, memory, prompts, provider requests, audit.
+- Tests: `cargo test --workspace --locked`; no live targets (mock servers/fake docker).
 
 ## COMMANDS
-
 ```bash
-pip install -r requirements.txt
-cp config/config.example.yaml config/config.yaml
-python deep_eye.py -u https://example.com --scope-nl "only /api/*" --retest-new baseline.json
-pytest tests/test_features_1_19.py -v
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+cargo deny check && cargo audit
+scripts/build-kali-tools.sh
+scripts/ci.sh
 ```
-
-## NOTES
-
-- Child AGENTS.md under `core/`, `modules/`, `utils/`, `tests/`, and select packages.
-- User docs: `docs/CONFIGURATION.md`, `MODULES.md`, `ARCHITECTURE.md`, `QUICKSTART.md`, `SCAN_FLOW.md`.
-- See `CLAUDE.md` for agent-oriented development patterns.

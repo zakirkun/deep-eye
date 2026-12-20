@@ -11,7 +11,7 @@ subset). No `unsafe-libyaml` in the dependency graph.
 
 Migration is a rename only: workspace dependency, three `Cargo.toml` entries
 (`deep-eye-core`, `deep-eye-skills`, `deep-eye-cli`) and the `serde_yaml::` paths in
-`core/src/config.rs`, `skills/src/lib.rs`, `cli/src/main.rs`. Behavior and tests unchanged
+`crates/deep-eye-core/src/config.rs`, `crates/deep-eye-skills/src/lib.rs`, `crates/deep-eye-cli/src/main.rs`. Behavior and tests unchanged
 (`cargo test --workspace --locked` green).
 
 Alternative considered: `saphyr` (pure-Rust YAML) — not a drop-in for serde `Value`; would need a

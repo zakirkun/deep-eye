@@ -1,35 +1,32 @@
-﻿# Deep Eye Skills
+# Deep Eye Skills (Rust)
 
-Skills are plain Markdown under **`.agents/skills/`**, discovered by `proxy/system.py` and listed in `<available_skills>` for **on-demand** loading.
+Skills are plain Markdown under `.agents/skills/`, loaded by
+`deep-eye-skills` (`SkillLoader`) and exposed to the agent as an
+`<available_skills>` block for on-demand reading.
 
 ## Layout
-
 | Path | Purpose |
-|------|---------|
+|---|---|
 | `pentest/`, `bug-bounty/`, `red-team/`, `blue-team/`, `ctf/`, `security-ops/` | Workflow `SKILL.md` |
-| `vulnerabilities/` | Vuln-class playbooks (template format) |
+| `vulnerabilities/` | Vuln-class playbooks |
 | `reconnaissance/` | Recon SOP |
 | `protocols/` | GraphQL etc. |
 | `payloads/` | Short payload packs |
 | `tools/` | Deep Eye CLI / browser |
 | `technologies/`, `frameworks/` | Cloud / framework notes |
 
-## Loader
-
-```python
-from proxy.system import get_system_prompt, list_skill_index, read_skill
-print(list_skill_index())
-print(read_skill("sql_injection")[:300])
+## Use
+```bash
+deep-eye skills list
+deep-eye skills show pentest
 ```
+In code: `SkillLoader::from_config_dirs(&dirs)`, `discover()`, `list()`,
+`load_body(name)`, `available_block()`.
 
 ## Format
-
-See [create_skills_rules.md](create_skills_rules.md).
+`SKILL.md` starts with YAML frontmatter (`name`, `description`) followed by the
+Markdown body. See `docs/create_skills_rules.md` and `docs/research/SKILLS_SPEC.md`
+for the extended Deep Eye metadata proposal.
 
 ## Rules
-
 Authorized targets only. One vuln class per file. Exact Deep Eye commands.
-
-## Related
-
-CONFIGURATION.md, MODULES.md, AGENTS.md, CLAUDE.md

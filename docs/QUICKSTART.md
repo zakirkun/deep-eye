@@ -1,152 +1,66 @@
-# Quick Start Guide
+# Quick Start (Rust)
 
-## Installation
+## Requirements
+- Rust stable (`rust-toolchain.toml`), `cargo`
+- Docker only for the Kali tool container (`scripts/build-kali-tools.sh`)
 
+## Build
 ```bash
-pip install -r requirements.txt
-cp config/config.example.yaml config/config.yaml
-# Edit config.yaml — set at least one AI provider API key
-```
-
-**Windows:**
-```powershell
-.\scripts\install.ps1
-# activates .deep-venv
-```
-
-**Linux/macOS:**
-```bash
-chmod +x scripts/install.sh && ./scripts/install.sh
-source .deep-venv/bin/activate
-```
-
-Optional:
-```bash
-pip install playwright && playwright install chromium
-pip install curl_cffi          # tls_evasion
-pip install -r requirements-dev.txt   # pytest, ruff
+cargo build --workspace
+cargo build --release -p deep-eye-cli      # binary: target/release/deep-eye
 ```
 
 ## First run
-
 ```bash
-python deep_eye.py -u https://target.com
+cargo run -p deep-eye-cli -- onboard       # writes config/config.yaml
+export ORVEX_API_KEY=<your-key>
+cargo run -p deep-eye-cli -- -u https://target.example
 ```
-
-If `config/config.yaml` is missing, the onboard wizard runs and writes it.
+Non-interactive/CI: `deep-eye onboard --non-interactive --scope-hosts target.example`.
 
 ## Common commands
-
 ```bash
-# Scan
-python deep_eye.py -u https://target.com
-python deep_eye.py -c config/config.yaml -v
-python deep_eye.py -u https://target.com --formats junit,csv,xlsx
-
-# Natural-language scope
-python deep_eye.py -u https://target.com --scope-nl "only /api/* no /logout host target.com"
-
-# Diff two result JSONs
-python deep_eye.py --diff baseline.json current.json --diff-format html
-
-# Keep only findings NEW vs a baseline (after a full scan)
-python deep_eye.py -u https://target.com --retest-new reports/baseline.json
-
-# CVE intelligence
-python scripts/update_cve_database.py
-python scripts/build_cve_rag_index.py
-
-# Tests
-pytest
-pytest tests/test_features_1_19.py -v
+deep-eye scan -u https://target.example --formats html,json,sarif,junit,csv,xlsx,pdf
+deep-eye scan -u https://target.example --scope-nl "only /api/* no /logout host target.example"
+deep-eye --diff baseline.json current.json --diff-format html --diff-output diff.html
+deep-eye scan -u https://target.example --retest-new reports/baseline.json
+deep-eye agent --goal "assess /api for IDOR" --max-steps 6
+deep-eye mcp serve
+deep-eye skills list
+deep-eye config providers
+deep-eye tools list
+deep-eye vulndb seed
 ```
 
-## CLI reference
+## Kali tool container
+```bash
+scripts/build-kali-tools.sh
+docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges:true \
+  deep-eye/kali-tools:latest nmap --version
+```
+No pentest binaries are installed on the host.
 
+## Tests
+```bash
+cargo fmt --all -- --check
+cargo clippy --workspace --all-targets --locked -- -D warnings
+cargo test --workspace --locked
+scripts/ci.sh        # fmt + clippy + test + deny/audit (SKIP_AUDIT=1 to skip)
+```
+
+## CLI reference (global flags)
 | Flag | Description |
-|------|-------------|
-| `-u, --url` | Target URL (overrides config) |
+|---|---|
+| `-u, --url` | Target URL (runs a scan when no subcommand) |
 | `-c, --config` | Config path (default `config/config.yaml`) |
-| `-v, --verbose` | Verbose logging |
-| `--no-banner` | Hide banner |
-| `--version` | Version string |
-| `--formats` | Comma-separated: `html,pdf,json,junit,csv,xlsx,sarif` |
-| `--diff BASELINE CURRENT` | Diff mode (no scan) |
-| `--diff-output` | Diff report path |
-| `--diff-format` | `html` \| `json` \| `csv` |
-| `--retest-new BASELINE` | After scan, drop findings already in baseline |
-| `--scope-nl TEXT` | NL scope → `scope` config (hosts, paths, ports) |
+| `-v, --verbose` | Debug logging |
+| `--no-banner` | Accepted for compatibility (no banner is printed) |
+| `--formats` | Comma list: html,pdf,json,sarif,junit,csv,xlsx |
+| `--diff A B` | Diff two scan JSON files |
+| `--diff-output`, `--diff-format` | Diff output path and html/json/csv |
+| `--retest-new` | Keep only findings new vs baseline JSON |
+| `--scope-nl` | Natural-language scope |
+| `--setup`, `--setup-force` | Run onboarding |
+| `--json` | JSON output where supported |
 
-## Minimal config
-
-```yaml
-ai_providers:
-  openai:
-    enabled: true
-    api_key: "sk-..."
-    model: "gpt-4o"
-
-scanner:
-  target_url: "https://target.com"
-  default_threads: 5
-  default_depth: 2
-  ai_provider: "openai"
-
-vulnerability_scanner:
-  enabled_checks:
-    - sql_injection
-    - xss
-    - ssrf
-    - cors_csp
-    - jwt_deep
-
-reporting:
-  enabled: true
-  formats: [html, json]
-  dedupe: true
-```
-
-## Useful optional blocks
-
-```yaml
-# OpenAPI seed
-openapi:
-  enabled: true
-  source: "https://target.com/openapi.json"
-
-# Challenge / login / templates
-challenge_solver: { enabled: true }
-login_replay:
-  enabled: true
-  macro_path: "config/login_macro.json"
-templates:
-  enabled: true
-  template_directories: ["templates"]
-
-# AI post-processing
-ai_triage: { enabled: true }
-ai_planner: { enabled: true }
-evidence_summary: { enabled: true, min_severity: high }
-fp_replay: { enabled: true }
-
-# Scope
-scope:
-  enabled: true
-  allowed_hosts: ["*.target.com"]
-  path_allow: ["/api/*"]
-```
-
-## Reports
-
-Default directory: `reports/`. Formats from `reporting.formats` or `--formats`.
-
-## Legal
-
-**Authorized testing only.** You must own the target or have written permission.
-
-## Next reading
-
-- [CONFIGURATION.md](CONFIGURATION.md) — full YAML reference  
-- [MODULES.md](MODULES.md) — module catalog  
-- [SCAN_FLOW.md](SCAN_FLOW.md) — phase pipeline  
-- [ARCHITECTURE.md](ARCHITECTURE.md) — layers and data shapes  
+Subcommands: `scan`, `agent`, `mcp`, `skills`, `config`, `vulndb`, `tools`, `onboard`.

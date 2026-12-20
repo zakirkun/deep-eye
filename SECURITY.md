@@ -77,7 +77,7 @@ Deep Eye is a powerful security testing tool. Follow these guidelines to protect
 | Area | Status | Notes |
 |------|--------|-------|
 | Plugin sandboxing | Not implemented | Plugins run with full OS access; keep disabled unless needed |
-| Dependency pinning | Partial | `requirements.txt` uses `>=` floors without upper bounds |
+| Dependency pinning | Yes | `Cargo.lock` committed; `--locked` builds; `cargo-deny` + `cargo-audit` in CI |
 | SSL verification | Configurable | `verify_ssl: false` disables TLS validation globally, including for AI API calls |
 | Notification sanitization | Implemented | Evidence is redacted before webhook transmission |
 | Session ID validation | Implemented | Collaborative scanner validates session ID format |
