@@ -5,15 +5,15 @@ use clap::{Parser, Subcommand};
 use deep_eye_agent::{Agent, AgentOptions};
 use deep_eye_ai::build_router;
 use deep_eye_core::config::McpServerConfig;
-use deep_eye_engine::{formats, ScanEngine};
-use deep_eye_engine::engine::EngineConfigView;
-use deep_eye_engine::ai::{BountyConfig, TriageConfig};
 use deep_eye_core::config::{
     build_onboarding_config, serialize_without_secrets, AiProviderConfig, AppConfig, ConfigError,
     OnboardingConfig, ORVEX_API_KEY_ENV,
 };
 use deep_eye_core::memory::{MemoryStore, SqliteMemory};
 use deep_eye_core::scope::{ScopeConfig, ScopePolicy};
+use deep_eye_engine::ai::{BountyConfig, TriageConfig};
+use deep_eye_engine::engine::EngineConfigView;
+use deep_eye_engine::{formats, ScanEngine};
 use deep_eye_mcp::{McpClient, McpPermissions, StdioMcpClient};
 use deep_eye_skills::SkillLoader;
 use deep_eye_tools::{
@@ -31,7 +31,12 @@ struct Cli {
     /// Target URL to scan (Python CLI parity). When provided without a subcommand, runs a scan.
     #[arg(short = 'u', long = "url", global = true)]
     url: Option<String>,
-    #[arg(short = 'c', long = "config", global = true, default_value = "config/config.yaml")]
+    #[arg(
+        short = 'c',
+        long = "config",
+        global = true,
+        default_value = "config/config.yaml"
+    )]
     config: PathBuf,
     #[arg(short = 'v', long = "verbose", global = true)]
     verbose: bool,
@@ -292,7 +297,15 @@ fn run(cli: Cli) -> Result<()> {
         return cmd_diff(&cli, diff_files);
     }
     if cli.setup || cli.setup_force {
-        let args = OnboardArgs { non_interactive: !std::io::stdin().is_terminal(), force: cli.setup_force, provider: "orvex".into(), model: None, base_url: None, scope_hosts: None, skill_dirs: Vec::new() };
+        let args = OnboardArgs {
+            non_interactive: !std::io::stdin().is_terminal(),
+            force: cli.setup_force,
+            provider: "orvex".into(),
+            model: None,
+            base_url: None,
+            scope_hosts: None,
+            skill_dirs: Vec::new(),
+        };
         return cmd_onboard(&cli.config, args);
     }
     match cli.command {
@@ -302,11 +315,36 @@ fn run(cli: Cli) -> Result<()> {
         Some(Commands::Skills(args)) => cmd_skills(&cli.config, args),
         Some(Commands::Config(args)) => cmd_config(&cli.config, args),
         Some(Commands::Vulndb(args)) => cmd_vulndb(args),
-        Some(Commands::Scan(args)) => { let cli2 = Cli { url: None, config: cli.config.clone(), verbose: cli.verbose, no_banner: cli.no_banner, formats: cli.formats.clone(), diff: None, diff_output: None, diff_format: cli.diff_format.clone(), retest_new: cli.retest_new.clone(), scope_nl: cli.scope_nl.clone(), setup: false, setup_force: false, json: cli.json, command: None }; rt.block_on(cmd_scan(&cli2, args)) }
+        Some(Commands::Scan(args)) => {
+            let cli2 = Cli {
+                url: None,
+                config: cli.config.clone(),
+                verbose: cli.verbose,
+                no_banner: cli.no_banner,
+                formats: cli.formats.clone(),
+                diff: None,
+                diff_output: None,
+                diff_format: cli.diff_format.clone(),
+                retest_new: cli.retest_new.clone(),
+                scope_nl: cli.scope_nl.clone(),
+                setup: false,
+                setup_force: false,
+                json: cli.json,
+                command: None,
+            };
+            rt.block_on(cmd_scan(&cli2, args))
+        }
         Some(Commands::Tools(args)) => cmd_tools(args),
         None => {
             if cli.url.is_some() {
-                let args = ScanArgs { url: cli.url.clone(), formats: cli.formats.clone(), output_dir: "reports".into(), retest_new: cli.retest_new.clone(), scope_nl: cli.scope_nl.clone(), json: cli.json };
+                let args = ScanArgs {
+                    url: cli.url.clone(),
+                    formats: cli.formats.clone(),
+                    output_dir: "reports".into(),
+                    retest_new: cli.retest_new.clone(),
+                    scope_nl: cli.scope_nl.clone(),
+                    json: cli.json,
+                };
                 rt.block_on(cmd_scan(&cli, args))
             } else {
                 bail!("no target provided; use -u <url> or a subcommand (try --help)")
@@ -484,12 +522,15 @@ fn write_onboard_config(path: &Path, args: &OnboardArgs) -> Result<AppConfig> {
             if let Some(p) = local.ai_providers.get_mut("orvex") {
                 p.api_key = Some(key.clone());
             }
-            yaml = deep_eye_core::yaml::to_string(&local).map_err(|e| anyhow::anyhow!(e.to_string())).context("serialize config")?;
+            yaml = deep_eye_core::yaml::to_string(&local)
+                .map_err(|e| anyhow::anyhow!(e.to_string()))
+                .context("serialize config")?;
         }
     }
     // Ensure generated YAML re-parses against the same schema.
-    let reparsed: AppConfig =
-        deep_eye_core::yaml::from_str(&yaml).and_then(deep_eye_core::yaml::from_value::<AppConfig>).map_err(|e| anyhow::anyhow!("generated config failed to parse: {e}"))?;
+    let reparsed: AppConfig = deep_eye_core::yaml::from_str(&yaml)
+        .and_then(deep_eye_core::yaml::from_value::<AppConfig>)
+        .map_err(|e| anyhow::anyhow!("generated config failed to parse: {e}"))?;
     if reparsed.ai_providers.contains_key("orvex") {
         let p = &reparsed.ai_providers["orvex"];
         if p.base_url.trim().is_empty() {
@@ -585,9 +626,7 @@ fn cmd_skills(path: &Path, args: SkillsArgs) -> Result<()> {
 async fn cmd_mcp(path: &Path, args: McpArgs) -> Result<()> {
     let cfg = load_or_prompt_config(path)?;
     match args.action {
-        McpAction::Serve => {
-            run_mcp_stdio_server(cfg).await?
-        }
+        McpAction::Serve => run_mcp_stdio_server(cfg).await?,
         McpAction::Servers => {
             for s in &cfg.mcp_servers {
                 println!(
@@ -738,15 +777,27 @@ fn _config_error_type_used(_: ConfigError) {}
 #[allow(dead_code)]
 fn _provider_config_used(_: AiProviderConfig) {}
 
-
 fn cmd_diff(cli: &Cli, files: &[String]) -> Result<()> {
-    if files.len() != 2 { bail!("--diff requires BASELINE and CURRENT JSON files"); }
-    let baseline = deep_eye_engine::diff::load_scan_json(&files[0]).map_err(|e| anyhow::anyhow!(e))?;
-    let current = deep_eye_engine::diff::load_scan_json(&files[1]).map_err(|e| anyhow::anyhow!(e))?;
+    if files.len() != 2 {
+        bail!("--diff requires BASELINE and CURRENT JSON files");
+    }
+    let baseline =
+        deep_eye_engine::diff::load_scan_json(&files[0]).map_err(|e| anyhow::anyhow!(e))?;
+    let current =
+        deep_eye_engine::diff::load_scan_json(&files[1]).map_err(|e| anyhow::anyhow!(e))?;
     let diff = deep_eye_engine::diff::diff_scans(&baseline, &current);
-    let ext = match cli.diff_format.as_str() { "json" => "json", "csv" => "csv", _ => "html" };
-    let out_path = cli.diff_output.clone().unwrap_or_else(|| format!("reports/diff_{}.{}", chrono_stamp(), ext));
-    if let Some(parent) = Path::new(&out_path).parent() { let _ = std::fs::create_dir_all(parent); }
+    let ext = match cli.diff_format.as_str() {
+        "json" => "json",
+        "csv" => "csv",
+        _ => "html",
+    };
+    let out_path = cli
+        .diff_output
+        .clone()
+        .unwrap_or_else(|| format!("reports/diff_{}.{}", chrono_stamp(), ext));
+    if let Some(parent) = Path::new(&out_path).parent() {
+        let _ = std::fs::create_dir_all(parent);
+    }
     let content = match ext {
         "json" => formats::render_diff_json(&diff),
         "csv" => formats::render_diff_csv(&diff),
@@ -761,13 +812,20 @@ fn cmd_diff(cli: &Cli, files: &[String]) -> Result<()> {
 
 fn chrono_stamp() -> String {
     use std::time::{SystemTime, UNIX_EPOCH};
-    let secs = SystemTime::now().duration_since(UNIX_EPOCH).map(|d| d.as_secs()).unwrap_or(0);
+    let secs = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs())
+        .unwrap_or(0);
     format!("{secs}")
 }
 
 async fn cmd_scan(cli: &Cli, args: ScanArgs) -> Result<()> {
     let cfg = load_or_prompt_config(&cli.config)?;
-    let target = args.url.clone().or_else(|| cfg.scanner.target_url.clone()).ok_or_else(|| anyhow::anyhow!("Target URL is required. Use -u <url>"))?;
+    let target = args
+        .url
+        .clone()
+        .or_else(|| cfg.scanner.target_url.clone())
+        .ok_or_else(|| anyhow::anyhow!("Target URL is required. Use -u <url>"))?;
     if !(target.starts_with("http://") || target.starts_with("https://")) {
         bail!("URL must start with http:// or https://");
     }
@@ -777,39 +835,73 @@ async fn cmd_scan(cli: &Cli, args: ScanArgs) -> Result<()> {
     }
     let llm: Option<Arc<dyn deep_eye_ai::LlmProvider>> = {
         let router = build_router(&app, &env_lookup).map_err(|e| anyhow::anyhow!(e.to_string()))?;
-        if router.provider_names().is_empty() { None } else { Some(Arc::new(router)) }
+        if router.provider_names().is_empty() {
+            None
+        } else {
+            Some(Arc::new(router))
+        }
     };
-    let mut engine = ScanEngine::from_app_config(&target, &app, llm).map_err(|e| anyhow::anyhow!(e))?;
+    let mut engine =
+        ScanEngine::from_app_config(&target, &app, llm).map_err(|e| anyhow::anyhow!(e))?;
     // Apply engine config from YAML (full Python parity fields) when present.
     if let Ok(yaml) = std::fs::read_to_string(&cli.config) {
         if let Ok(value) = deep_eye_core::yaml::from_str(&yaml) {
             apply_engine_view_from_yaml(&mut engine.config, &value);
         }
     }
-    let results = engine.scan(deep_eye_engine::ScanOptions {
-        enable_recon: false,
-        full_scan: false,
-        quick_scan: false,
-        scan_subdomains: false,
-        scope_nl: args.scope_nl.clone().or(cli.scope_nl.clone()),
-    }).await;
+    let results = engine
+        .scan(deep_eye_engine::ScanOptions {
+            enable_recon: false,
+            full_scan: false,
+            quick_scan: false,
+            scan_subdomains: false,
+            scope_nl: args.scope_nl.clone().or(cli.scope_nl.clone()),
+        })
+        .await;
     let mut results = results;
     if let Some(baseline_path) = args.retest_new.as_ref().or(cli.retest_new.as_ref()) {
-        let baseline = deep_eye_engine::diff::load_scan_json(baseline_path).map_err(|e| anyhow::anyhow!(e))?;
+        let baseline =
+            deep_eye_engine::diff::load_scan_json(baseline_path).map_err(|e| anyhow::anyhow!(e))?;
         let before = results.vulnerabilities.len();
         results = deep_eye_engine::engine::apply_retest_new(results, &baseline);
-        eprintln!("Retest-new: kept {}/{} new findings vs {}", results.vulnerabilities.len(), before, baseline_path);
+        eprintln!(
+            "Retest-new: kept {}/{} new findings vs {}",
+            results.vulnerabilities.len(),
+            before,
+            baseline_path
+        );
     }
     let value = serde_json::to_value(&results)?;
-    let formats_list: Vec<String> = args.formats.clone().or(cli.formats.clone()).map(|s| s.split(',').map(|x| x.trim().to_string()).filter(|x| !x.is_empty()).collect())
+    let formats_list: Vec<String> = args
+        .formats
+        .clone()
+        .or(cli.formats.clone())
+        .map(|s| {
+            s.split(',')
+                .map(|x| x.trim().to_string())
+                .filter(|x| !x.is_empty())
+                .collect()
+        })
         .unwrap_or_else(|| vec!["html".to_string(), "json".to_string()]);
     let stem = format!("deep_eye_{}", chrono_stamp());
-    for (path, res) in engine.export(&value, &formats_list, &args.output_dir, &stem).await {
-        match res { Ok(()) => println!("report saved: {path}"), Err(e) => eprintln!("report failed {path}: {e}") }
+    for (path, res) in engine
+        .export(&value, &formats_list, &args.output_dir, &stem)
+        .await
+    {
+        match res {
+            Ok(()) => println!("report saved: {path}"),
+            Err(e) => eprintln!("report failed {path}: {e}"),
+        }
     }
-    if args.json || cli.json { println!("{}", serde_json::to_string_pretty(&value)?); }
-    else {
-        println!("Target: {}\nVulnerabilities: {}\nURLs crawled: {}", results.target, results.vulnerabilities.len(), results.urls_crawled);
+    if args.json || cli.json {
+        println!("{}", serde_json::to_string_pretty(&value)?);
+    } else {
+        println!(
+            "Target: {}\nVulnerabilities: {}\nURLs crawled: {}",
+            results.target,
+            results.vulnerabilities.len(),
+            results.urls_crawled
+        );
     }
     Ok(())
 }
@@ -817,80 +909,173 @@ async fn cmd_scan(cli: &Cli, args: ScanArgs) -> Result<()> {
 fn apply_engine_view_from_yaml(view: &mut EngineConfigView, value: &deep_eye_core::yaml::Value) {
     if let Some(vs) = value.get("vulnerability_scanner") {
         if let Some(checks) = vs.get("enabled_checks").and_then(|v| v.as_sequence()) {
-            view.enabled_checks = checks.iter().filter_map(|c| c.as_str().map(String::from)).collect();
+            view.enabled_checks = checks
+                .iter()
+                .filter_map(|c| c.as_str().map(String::from))
+                .collect();
         }
         if let Some(pg) = vs.get("payload_generation") {
-            if let Some(b) = pg.get("use_ai").and_then(|v| v.as_bool()) { view.payload_generation.use_ai = b; }
-            if let Some(b) = pg.get("use_payload_obfuscation").and_then(|v| v.as_bool()) { view.payload_generation.use_payload_obfuscation = b; }
-            if let Some(b) = pg.get("context_aware").and_then(|v| v.as_bool()) { view.payload_generation.context_aware = b; }
-            if let Some(b) = pg.get("cve_database").and_then(|v| v.as_bool()) { view.payload_generation.cve_database = b; }
+            if let Some(b) = pg.get("use_ai").and_then(|v| v.as_bool()) {
+                view.payload_generation.use_ai = b;
+            }
+            if let Some(b) = pg.get("use_payload_obfuscation").and_then(|v| v.as_bool()) {
+                view.payload_generation.use_payload_obfuscation = b;
+            }
+            if let Some(b) = pg.get("context_aware").and_then(|v| v.as_bool()) {
+                view.payload_generation.context_aware = b;
+            }
+            if let Some(b) = pg.get("cve_database").and_then(|v| v.as_bool()) {
+                view.payload_generation.cve_database = b;
+            }
         }
     }
     if let Some(r) = value.get("reporting") {
-        if let Some(b) = r.get("dedupe").and_then(|v| v.as_bool()) { view.reporting_dedupe = b; }
+        if let Some(b) = r.get("dedupe").and_then(|v| v.as_bool()) {
+            view.reporting_dedupe = b;
+        }
     }
     if let Some(c) = value.get("compliance") {
-        if let Some(b) = c.get("enabled").and_then(|v| v.as_bool()) { view.compliance_enabled = b; }
+        if let Some(b) = c.get("enabled").and_then(|v| v.as_bool()) {
+            view.compliance_enabled = b;
+        }
         if let Some(fw) = c.get("frameworks").and_then(|v| v.as_sequence()) {
-            view.compliance_frameworks = fw.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+            view.compliance_frameworks = fw
+                .iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect();
         }
     }
     if let Some(s) = value.get("secrets_scanner") {
-        if let Some(b) = s.get("enabled").and_then(|v| v.as_bool()) { view.secrets_enabled = b; }
-        if let Some(e) = s.get("min_entropy").and_then(|v| v.as_f64()) { view.secrets_min_entropy = e; }
+        if let Some(b) = s.get("enabled").and_then(|v| v.as_bool()) {
+            view.secrets_enabled = b;
+        }
+        if let Some(e) = s.get("min_entropy").and_then(|v| v.as_f64()) {
+            view.secrets_min_entropy = e;
+        }
     }
     if let Some(o) = value.get("openapi") {
-        if let Some(b) = o.get("enabled").and_then(|v| v.as_bool()) { view.openapi_enabled = b; }
-        if let Some(src) = o.get("source").and_then(|v| v.as_str()) { view.openapi_source = src.to_string(); }
+        if let Some(b) = o.get("enabled").and_then(|v| v.as_bool()) {
+            view.openapi_enabled = b;
+        }
+        if let Some(src) = o.get("source").and_then(|v| v.as_str()) {
+            view.openapi_source = src.to_string();
+        }
     }
     if let Some(t) = value.get("templates") {
-        if let Some(b) = t.get("enabled").and_then(|v| v.as_bool()) { view.templates_enabled = b; }
+        if let Some(b) = t.get("enabled").and_then(|v| v.as_bool()) {
+            view.templates_enabled = b;
+        }
         if let Some(d) = t.get("template_directories").and_then(|v| v.as_sequence()) {
-            view.template_directories = d.iter().filter_map(|x| x.as_str().map(String::from)).collect();
+            view.template_directories = d
+                .iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect();
         }
     }
     if let Some(p) = value.get("plugin_manager") {
-        if let Some(b) = p.get("enabled").and_then(|v| v.as_bool()) { view.plugin_manager_enabled = b; }
-        if let Some(d) = p.get("plugin_directory").and_then(|v| v.as_str()) { view.plugin_directory = d.to_string(); }
+        if let Some(b) = p.get("enabled").and_then(|v| v.as_bool()) {
+            view.plugin_manager_enabled = b;
+        }
+        if let Some(d) = p.get("plugin_directory").and_then(|v| v.as_str()) {
+            view.plugin_directory = d.to_string();
+        }
     }
     if let Some(c) = value.get("captcha") {
-        if let Some(b) = c.get("enabled").and_then(|v| v.as_bool()) { view.captcha_enabled = b; }
-        if let Some(b) = c.get("skip_protected").and_then(|v| v.as_bool()) { view.captcha_skip_protected = b; }
+        if let Some(b) = c.get("enabled").and_then(|v| v.as_bool()) {
+            view.captcha_enabled = b;
+        }
+        if let Some(b) = c.get("skip_protected").and_then(|v| v.as_bool()) {
+            view.captcha_skip_protected = b;
+        }
     }
     if let Some(o) = value.get("oast") {
-        if let Some(b) = o.get("enabled").and_then(|v| v.as_bool()) { view.oast_enabled = b; }
-        if let Some(h) = o.get("host").and_then(|v| v.as_str()) { view.oast_host = h.to_string(); }
-        if let Some(p) = o.get("port").and_then(|v| v.as_u64()) { view.oast_port = p as u16; }
+        if let Some(b) = o.get("enabled").and_then(|v| v.as_bool()) {
+            view.oast_enabled = b;
+        }
+        if let Some(h) = o.get("host").and_then(|v| v.as_str()) {
+            view.oast_host = h.to_string();
+        }
+        if let Some(p) = o.get("port").and_then(|v| v.as_u64()) {
+            view.oast_port = p as u16;
+        }
     }
     if let Some(sc) = value.get("scanner") {
-        if let Some(u) = sc.get("oast_callback_url").and_then(|v| v.as_str()) { view.oast_callback_url = u.to_string(); }
+        if let Some(u) = sc.get("oast_callback_url").and_then(|v| v.as_str()) {
+            view.oast_callback_url = u.to_string();
+        }
     }
     if let Some(t) = value.get("ai_triage") {
-        if let Some(b) = t.get("enabled").and_then(|v| v.as_bool()) { view.ai_triage.enabled = b; }
-        if let Some(b) = t.get("drop_false_positives").and_then(|v| v.as_bool()) { view.ai_triage.drop_false_positives = b; }
-        if let Some(m) = t.get("min_severity").and_then(|v| v.as_str()) { view.ai_triage.min_severity = m.to_string(); }
+        if let Some(b) = t.get("enabled").and_then(|v| v.as_bool()) {
+            view.ai_triage.enabled = b;
+        }
+        if let Some(b) = t.get("drop_false_positives").and_then(|v| v.as_bool()) {
+            view.ai_triage.drop_false_positives = b;
+        }
+        if let Some(m) = t.get("min_severity").and_then(|v| v.as_str()) {
+            view.ai_triage.min_severity = m.to_string();
+        }
     }
     if let Some(b) = value.get("bug_bounty") {
-        if let Some(e) = b.get("enabled").and_then(|v| v.as_bool()) { view.bug_bounty.enabled = e; }
-        if let Some(f) = b.get("format").and_then(|v| v.as_str()) { view.bug_bounty.format = f.to_string(); }
-        if let Some(m) = b.get("min_severity").and_then(|v| v.as_str()) { view.bug_bounty.min_severity = m.to_string(); }
-        if let Some(d) = b.get("output_directory").and_then(|v| v.as_str()) { view.bug_bounty.output_directory = d.to_string(); }
+        if let Some(e) = b.get("enabled").and_then(|v| v.as_bool()) {
+            view.bug_bounty.enabled = e;
+        }
+        if let Some(f) = b.get("format").and_then(|v| v.as_str()) {
+            view.bug_bounty.format = f.to_string();
+        }
+        if let Some(m) = b.get("min_severity").and_then(|v| v.as_str()) {
+            view.bug_bounty.min_severity = m.to_string();
+        }
+        if let Some(d) = b.get("output_directory").and_then(|v| v.as_str()) {
+            view.bug_bounty.output_directory = d.to_string();
+        }
     }
     if let Some(e) = value.get("evidence_summary") {
-        if let Some(b) = e.get("enabled").and_then(|v| v.as_bool()) { view.evidence_summary_enabled = b; }
-        if let Some(m) = e.get("min_severity").and_then(|v| v.as_str()) { view.evidence_summary_min_severity = m.to_string(); }
-        if let Some(n) = e.get("max_findings").and_then(|v| v.as_u64()) { view.evidence_summary_max_findings = n as usize; }
+        if let Some(b) = e.get("enabled").and_then(|v| v.as_bool()) {
+            view.evidence_summary_enabled = b;
+        }
+        if let Some(m) = e.get("min_severity").and_then(|v| v.as_str()) {
+            view.evidence_summary_min_severity = m.to_string();
+        }
+        if let Some(n) = e.get("max_findings").and_then(|v| v.as_u64()) {
+            view.evidence_summary_max_findings = n as usize;
+        }
     }
     if let Some(f) = value.get("fp_replay") {
-        if let Some(b) = f.get("enabled").and_then(|v| v.as_bool()) { view.fp_replay_enabled = b; }
+        if let Some(b) = f.get("enabled").and_then(|v| v.as_bool()) {
+            view.fp_replay_enabled = b;
+        }
     }
     if let Some(p) = value.get("ai_planner") {
-        if let Some(b) = p.get("enabled").and_then(|v| v.as_bool()) { view.ai_planner_enabled = b; }
+        if let Some(b) = p.get("enabled").and_then(|v| v.as_bool()) {
+            view.ai_planner_enabled = b;
+        }
     }
-    if let Some(id) = value.get("idor") { if let Some(n) = id.get("max_swaps").and_then(|v| v.as_u64()) { view.idor_max_swaps = n as usize; } }
-    if let Some(j) = value.get("jwt_deep") { if let Some(w) = j.get("weak_secrets").and_then(|v| v.as_sequence()) { view.jwt_deep_weak_secrets = w.iter().filter_map(|x| x.as_str().map(String::from)).collect(); } }
-    if let Some(s) = value.get("stored_xss") { if let Some(m) = s.get("marker").and_then(|v| v.as_str()) { view.stored_xss_marker = m.to_string(); } }
-    if let Some(r) = value.get("reconnaissance") { if let Some(m) = r.get("enabled_modules").and_then(|v| v.as_sequence()) { view.recon.enabled_modules = m.iter().filter_map(|x| x.as_str().map(String::from)).collect(); } }
+    if let Some(id) = value.get("idor") {
+        if let Some(n) = id.get("max_swaps").and_then(|v| v.as_u64()) {
+            view.idor_max_swaps = n as usize;
+        }
+    }
+    if let Some(j) = value.get("jwt_deep") {
+        if let Some(w) = j.get("weak_secrets").and_then(|v| v.as_sequence()) {
+            view.jwt_deep_weak_secrets = w
+                .iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect();
+        }
+    }
+    if let Some(s) = value.get("stored_xss") {
+        if let Some(m) = s.get("marker").and_then(|v| v.as_str()) {
+            view.stored_xss_marker = m.to_string();
+        }
+    }
+    if let Some(r) = value.get("reconnaissance") {
+        if let Some(m) = r.get("enabled_modules").and_then(|v| v.as_sequence()) {
+            view.recon.enabled_modules = m
+                .iter()
+                .filter_map(|x| x.as_str().map(String::from))
+                .collect();
+        }
+    }
     let _ = (BountyConfig::default(), TriageConfig::default());
 }
 
@@ -901,13 +1086,29 @@ fn cmd_vulndb(args: VulndbArgs) -> Result<()> {
             println!("{}", serde_json::to_string_pretty(&entries)?);
         }
         VulndbAction::Correlate { name, version } => {
-            let tech = deep_eye_core::normalize_technology(&name, Some(&version), deep_eye_core::tech::EvidenceMethod::Banner);
-            let conn = deep_eye_core::vuln::open_in_memory().map_err(|e| anyhow::anyhow!(e.to_string()))?;
-            let results = deep_eye_core::vuln::correlate(&conn, &tech).map_err(|e| anyhow::anyhow!(e.to_string()))?;
-            println!("{}", serde_json::to_string_pretty(&serde_json::json!({"technology": tech, "correlations": results}))?);
+            let tech = deep_eye_core::normalize_technology(
+                &name,
+                Some(&version),
+                deep_eye_core::tech::EvidenceMethod::Banner,
+            );
+            let conn = deep_eye_core::vuln::open_in_memory()
+                .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+            let results = deep_eye_core::vuln::correlate(&conn, &tech)
+                .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(
+                    &serde_json::json!({"technology": tech, "correlations": results})
+                )?
+            );
         }
         VulndbAction::Links { cve_id } => {
-            println!("{}", serde_json::to_string_pretty(&deep_eye_engine::cve::attach_reference_links(&cve_id))?);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&deep_eye_engine::cve::attach_reference_links(
+                    &cve_id
+                ))?
+            );
         }
     }
     Ok(())
@@ -925,15 +1126,34 @@ fn cmd_tools(args: ToolsArgs) -> Result<()> {
             }
             let mut rt = deep_eye_tools::container::ContainerRuntime::new();
             rt.network = "none".into();
-            let scope = ScopePolicy::from_config(&deep_eye_core::scope::ScopeConfig { enabled: false, allow_private_networks: true, ..Default::default() }).map_err(|e| anyhow::anyhow!(e))?;
-            let vargs: Vec<String> = deep_eye_tools::container::version_args(&tool).unwrap_or(&[]).iter().map(|s| s.to_string()).collect();
-            let out = rt.run(&scope, &tool, "localhost", &vargs, Some(Duration::from_secs(30))).map_err(|e| anyhow::anyhow!(e.to_string()))?;
-            println!("stdout:\n{}\nstderr:\n{}\nstatus: {:?}", out.stdout, out.stderr, out.status);
+            let scope = ScopePolicy::from_config(&deep_eye_core::scope::ScopeConfig {
+                enabled: false,
+                allow_private_networks: true,
+                ..Default::default()
+            })
+            .map_err(|e| anyhow::anyhow!(e))?;
+            let vargs: Vec<String> = deep_eye_tools::container::version_args(&tool)
+                .unwrap_or(&[])
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+            let out = rt
+                .run(
+                    &scope,
+                    &tool,
+                    "localhost",
+                    &vargs,
+                    Some(Duration::from_secs(30)),
+                )
+                .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+            println!(
+                "stdout:\n{}\nstderr:\n{}\nstatus: {:?}",
+                out.stdout, out.stderr, out.status
+            );
         }
     }
     Ok(())
 }
-
 
 // ---------------- MCP server mode (stdio JSON-RPC) ----------------
 
@@ -947,57 +1167,146 @@ struct EngineMcpServer {
 impl deep_eye_mcp::McpServer for EngineMcpServer {
     async fn list_tools(&self) -> Result<Vec<deep_eye_mcp::McpToolInfo>, deep_eye_mcp::McpError> {
         let mut tools = vec![
-            deep_eye_mcp::McpToolInfo { name: "scope_check".into(), description: "Check URL against configured scope policy".into(), input_schema: serde_json::json!({"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}) },
-            deep_eye_mcp::McpToolInfo { name: "http_get".into(), description: "Fetch in-scope URL with HTTP GET".into(), input_schema: serde_json::json!({"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}) },
-            deep_eye_mcp::McpToolInfo { name: "scan_url_checks".into(), description: "Run configured Rust engine checks on a single in-scope URL".into(), input_schema: serde_json::json!({"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}) },
-            deep_eye_mcp::McpToolInfo { name: "dedupe_findings".into(), description: "Deduplicate findings by fingerprint".into(), input_schema: serde_json::json!({"type":"object","properties":{"vulnerabilities":{"type":"array"}},"required":["vulnerabilities"]}) },
-            deep_eye_mcp::McpToolInfo { name: "compliance_map".into(), description: "Map finding type to compliance controls".into(), input_schema: serde_json::json!({"type":"object","properties":{"vuln_type":{"type":"string"}},"required":["vuln_type"]}) },
-            deep_eye_mcp::McpToolInfo { name: "payload_generate".into(), description: "Generate default payloads for a category (authorized testing)".into(), input_schema: serde_json::json!({"type":"object","properties":{"attack":{"type":"string"}},"required":["attack"]}) },
-            deep_eye_mcp::McpToolInfo { name: "skills_list".into(), description: "List available skills metadata".into(), input_schema: serde_json::json!({"type":"object"}) },
-            deep_eye_mcp::McpToolInfo { name: "cve_links".into(), description: "Return NVD/Exploit-DB/GitHub links for CVE id".into(), input_schema: serde_json::json!({"type":"object","properties":{"cve_id":{"type":"string"}},"required":["cve_id"]}) },
+            deep_eye_mcp::McpToolInfo {
+                name: "scope_check".into(),
+                description: "Check URL against configured scope policy".into(),
+                input_schema: serde_json::json!({"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}),
+            },
+            deep_eye_mcp::McpToolInfo {
+                name: "http_get".into(),
+                description: "Fetch in-scope URL with HTTP GET".into(),
+                input_schema: serde_json::json!({"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}),
+            },
+            deep_eye_mcp::McpToolInfo {
+                name: "scan_url_checks".into(),
+                description: "Run configured Rust engine checks on a single in-scope URL".into(),
+                input_schema: serde_json::json!({"type":"object","properties":{"url":{"type":"string"}},"required":["url"]}),
+            },
+            deep_eye_mcp::McpToolInfo {
+                name: "dedupe_findings".into(),
+                description: "Deduplicate findings by fingerprint".into(),
+                input_schema: serde_json::json!({"type":"object","properties":{"vulnerabilities":{"type":"array"}},"required":["vulnerabilities"]}),
+            },
+            deep_eye_mcp::McpToolInfo {
+                name: "compliance_map".into(),
+                description: "Map finding type to compliance controls".into(),
+                input_schema: serde_json::json!({"type":"object","properties":{"vuln_type":{"type":"string"}},"required":["vuln_type"]}),
+            },
+            deep_eye_mcp::McpToolInfo {
+                name: "payload_generate".into(),
+                description: "Generate default payloads for a category (authorized testing)".into(),
+                input_schema: serde_json::json!({"type":"object","properties":{"attack":{"type":"string"}},"required":["attack"]}),
+            },
+            deep_eye_mcp::McpToolInfo {
+                name: "skills_list".into(),
+                description: "List available skills metadata".into(),
+                input_schema: serde_json::json!({"type":"object"}),
+            },
+            deep_eye_mcp::McpToolInfo {
+                name: "cve_links".into(),
+                description: "Return NVD/Exploit-DB/GitHub links for CVE id".into(),
+                input_schema: serde_json::json!({"type":"object","properties":{"cve_id":{"type":"string"}},"required":["cve_id"]}),
+            },
         ];
         for s in deep_eye_tools::container::tool_specs() {
-            tools.push(deep_eye_mcp::McpToolInfo { name: s.name, description: format!("{} [container-backed {}]", s.description, s.runtime), input_schema: s.input_schema });
+            tools.push(deep_eye_mcp::McpToolInfo {
+                name: s.name,
+                description: format!("{} [container-backed {}]", s.description, s.runtime),
+                input_schema: s.input_schema,
+            });
         }
         let _ = &self.config;
         Ok(tools)
     }
 
-    async fn call_tool(&self, name: &str, arguments: serde_json::Value) -> Result<serde_json::Value, deep_eye_mcp::McpError> {
+    async fn call_tool(
+        &self,
+        name: &str,
+        arguments: serde_json::Value,
+    ) -> Result<serde_json::Value, deep_eye_mcp::McpError> {
         match name {
             "scope_check" => {
-                let url = arguments.get("url").and_then(|v| v.as_str()).ok_or_else(|| deep_eye_mcp::McpError::Protocol("url required".into()))?;
+                let url = arguments
+                    .get("url")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| deep_eye_mcp::McpError::Protocol("url required".into()))?;
                 match &self.scope {
-                    Some(s) => match s.check(url) { Ok(_) => Ok(serde_json::json!({"url": url, "allowed": true})), Err(reason) => Ok(serde_json::json!({"url": url, "allowed": false, "reason": reason})) },
-                    None => Ok(serde_json::json!({"url": url, "allowed": false, "reason": "no scope configured (fail closed)"})),
+                    Some(s) => match s.check(url) {
+                        Ok(_) => Ok(serde_json::json!({"url": url, "allowed": true})),
+                        Err(reason) => {
+                            Ok(serde_json::json!({"url": url, "allowed": false, "reason": reason}))
+                        }
+                    },
+                    None => Ok(
+                        serde_json::json!({"url": url, "allowed": false, "reason": "no scope configured (fail closed)"}),
+                    ),
                 }
             }
             "http_get" => {
-                let url = arguments.get("url").and_then(|v| v.as_str()).ok_or_else(|| deep_eye_mcp::McpError::Protocol("url required".into()))?;
-                let Some(scope) = &self.scope else { return Err(deep_eye_mcp::McpError::Denied("no scope configured (fail closed)".into())) };
+                let url = arguments
+                    .get("url")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| deep_eye_mcp::McpError::Protocol("url required".into()))?;
+                let Some(scope) = &self.scope else {
+                    return Err(deep_eye_mcp::McpError::Denied(
+                        "no scope configured (fail closed)".into(),
+                    ));
+                };
                 scope.check(url).map_err(deep_eye_mcp::McpError::Denied)?;
-                let engine = self.engine.as_ref().ok_or_else(|| deep_eye_mcp::McpError::Transport("engine unavailable".into()))?;
-                let resp = engine.http.get(url, None).await.map_err(|e| deep_eye_mcp::McpError::Transport(e.to_string()))?;
-                Ok(serde_json::json!({"url": url, "status": resp.status, "headers": resp.headers, "body_preview": resp.body.chars().take(2048).collect::<String>()}))
+                let engine = self.engine.as_ref().ok_or_else(|| {
+                    deep_eye_mcp::McpError::Transport("engine unavailable".into())
+                })?;
+                let resp = engine
+                    .http
+                    .get(url, None)
+                    .await
+                    .map_err(|e| deep_eye_mcp::McpError::Transport(e.to_string()))?;
+                Ok(
+                    serde_json::json!({"url": url, "status": resp.status, "headers": resp.headers, "body_preview": resp.body.chars().take(2048).collect::<String>()}),
+                )
             }
             "scan_url_checks" => {
-                let url = arguments.get("url").and_then(|v| v.as_str()).ok_or_else(|| deep_eye_mcp::McpError::Protocol("url required".into()))?;
-                let engine = self.engine.as_ref().ok_or_else(|| deep_eye_mcp::McpError::Transport("engine unavailable".into()))?;
-                let r = engine.scan(deep_eye_engine::ScanOptions { quick_scan: true, ..Default::default() }).await;
+                let url = arguments
+                    .get("url")
+                    .and_then(|v| v.as_str())
+                    .ok_or_else(|| deep_eye_mcp::McpError::Protocol("url required".into()))?;
+                let engine = self.engine.as_ref().ok_or_else(|| {
+                    deep_eye_mcp::McpError::Transport("engine unavailable".into())
+                })?;
+                let r = engine
+                    .scan(deep_eye_engine::ScanOptions {
+                        quick_scan: true,
+                        ..Default::default()
+                    })
+                    .await;
                 let _ = url;
-                Ok(serde_json::json!({"target": r.target, "vulnerabilities": r.vulnerabilities, "severity_summary": r.severity_summary}))
+                Ok(
+                    serde_json::json!({"target": r.target, "vulnerabilities": r.vulnerabilities, "severity_summary": r.severity_summary}),
+                )
             }
             "dedupe_findings" => {
-                let vulns: Vec<deep_eye_engine::Vuln> = arguments.get("vulnerabilities").cloned().and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
+                let vulns: Vec<deep_eye_engine::Vuln> = arguments
+                    .get("vulnerabilities")
+                    .cloned()
+                    .and_then(|v| serde_json::from_value(v).ok())
+                    .unwrap_or_default();
                 let out = deep_eye_engine::diff::dedupe_findings(vulns, true);
                 Ok(serde_json::json!({"vulnerabilities": out}))
             }
             "compliance_map" => {
-                let vt = arguments.get("vuln_type").and_then(|v| v.as_str()).unwrap_or("");
-                Ok(serde_json::json!({"vuln_type": vt, "controls": deep_eye_engine::compliance::map_vuln(vt, "", &[])}))
+                let vt = arguments
+                    .get("vuln_type")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                Ok(
+                    serde_json::json!({"vuln_type": vt, "controls": deep_eye_engine::compliance::map_vuln(vt, "", &[])}),
+                )
             }
             "payload_generate" => {
-                let attack = arguments.get("attack").and_then(|v| v.as_str()).unwrap_or("xss");
+                let attack = arguments
+                    .get("attack")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("xss");
                 let bundle = deep_eye_engine::ai::default_payloads(&Default::default());
                 Ok(serde_json::json!({"attack": attack, "payloads": bundle.get(attack)}))
             }
@@ -1007,19 +1316,47 @@ impl deep_eye_mcp::McpServer for EngineMcpServer {
                 Ok(serde_json::json!({"skills": loader.list()}))
             }
             "cve_links" => {
-                let id = arguments.get("cve_id").and_then(|v| v.as_str()).unwrap_or("");
-                Ok(serde_json::json!(deep_eye_engine::cve::attach_reference_links(id)))
+                let id = arguments
+                    .get("cve_id")
+                    .and_then(|v| v.as_str())
+                    .unwrap_or("");
+                Ok(serde_json::json!(
+                    deep_eye_engine::cve::attach_reference_links(id)
+                ))
             }
             other => {
                 if deep_eye_tools::container::metadata(other).is_some() {
-                    let target = arguments.get("target").and_then(|v| v.as_str()).ok_or_else(|| deep_eye_mcp::McpError::Protocol("target required".into()))?;
-                    let Some(scope) = &self.scope else { return Err(deep_eye_mcp::McpError::Denied("no scope configured (fail closed)".into())) };
-                    let extra: Vec<String> = arguments.get("args").and_then(|v| v.as_array()).map(|a| a.iter().filter_map(|x| x.as_str().map(String::from)).collect()).unwrap_or_default();
+                    let target = arguments
+                        .get("target")
+                        .and_then(|v| v.as_str())
+                        .ok_or_else(|| {
+                            deep_eye_mcp::McpError::Protocol("target required".into())
+                        })?;
+                    let Some(scope) = &self.scope else {
+                        return Err(deep_eye_mcp::McpError::Denied(
+                            "no scope configured (fail closed)".into(),
+                        ));
+                    };
+                    let extra: Vec<String> = arguments
+                        .get("args")
+                        .and_then(|v| v.as_array())
+                        .map(|a| {
+                            a.iter()
+                                .filter_map(|x| x.as_str().map(String::from))
+                                .collect()
+                        })
+                        .unwrap_or_default();
                     let rt = deep_eye_tools::container::ContainerRuntime::new();
-                    let out = rt.run(scope, other, target, &extra, None).map_err(|e| deep_eye_mcp::McpError::Denied(e.to_string()))?;
-                    Ok(serde_json::json!({"tool": other, "status": out.status, "stdout": out.stdout, "stderr": out.stderr, "timed_out": out.timed_out}))
+                    let out = rt
+                        .run(scope, other, target, &extra, None)
+                        .map_err(|e| deep_eye_mcp::McpError::Denied(e.to_string()))?;
+                    Ok(
+                        serde_json::json!({"tool": other, "status": out.status, "stdout": out.stdout, "stderr": out.stderr, "timed_out": out.timed_out}),
+                    )
                 } else {
-                    Err(deep_eye_mcp::McpError::Denied(format!("unknown MCP tool: {name}")))
+                    Err(deep_eye_mcp::McpError::Denied(format!(
+                        "unknown MCP tool: {name}"
+                    )))
                 }
             }
         }
@@ -1029,21 +1366,40 @@ impl deep_eye_mcp::McpServer for EngineMcpServer {
 async fn run_mcp_stdio_server(cfg: AppConfig) -> Result<()> {
     use tokio::io::{AsyncBufReadExt, AsyncWriteExt, BufReader};
     let scope = ScopePolicy::from_config(&cfg.scope).map_err(|e| anyhow::anyhow!(e))?;
-    let mut engine = ScanEngine::from_app_config(cfg.scanner.target_url.clone().unwrap_or_else(|| "https://example.invalid".into()), &cfg, None).map_err(|e| anyhow::anyhow!(e))?;
+    let mut engine = ScanEngine::from_app_config(
+        cfg.scanner
+            .target_url
+            .clone()
+            .unwrap_or_else(|| "https://example.invalid".into()),
+        &cfg,
+        None,
+    )
+    .map_err(|e| anyhow::anyhow!(e))?;
     engine.config.enabled_checks = deep_eye_engine::engine::default_enabled_checks();
-    let server = EngineMcpServer { scope: Some(scope), config: cfg, engine: Some(engine) };
+    let server = EngineMcpServer {
+        scope: Some(scope),
+        config: cfg,
+        engine: Some(engine),
+    };
     let stdin = tokio::io::stdin();
     let mut reader = BufReader::new(stdin).lines();
     let mut stdout = tokio::io::stdout();
     while let Some(line) = reader.next_line().await? {
         let trimmed = line.trim();
-        if trimmed.is_empty() { continue; }
-        let Ok(req) = serde_json::from_str::<deep_eye_mcp::JsonRpcRequest>(trimmed) else { continue };
+        if trimmed.is_empty() {
+            continue;
+        }
+        let Ok(req) = serde_json::from_str::<deep_eye_mcp::JsonRpcRequest>(trimmed) else {
+            continue;
+        };
         let resp = deep_eye_mcp::handle_server_request(&server, &req).await;
-        let frame = deep_eye_mcp::encode_message(&resp).map_err(|e| anyhow::anyhow!(e.to_string()))?;
+        let frame =
+            deep_eye_mcp::encode_message(&resp).map_err(|e| anyhow::anyhow!(e.to_string()))?;
         stdout.write_all(frame.as_bytes()).await?;
         stdout.flush().await?;
-        if req.method == "shutdown" || req.method == "exit" { break; }
+        if req.method == "shutdown" || req.method == "exit" {
+            break;
+        }
     }
     Ok(())
 }

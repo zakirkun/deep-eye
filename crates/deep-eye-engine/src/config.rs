@@ -15,13 +15,27 @@ pub struct EngineConfig {
 }
 
 impl EngineConfig {
-    pub fn load_from_str(yaml: &str, env: &impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
+    pub fn load_from_str(
+        yaml: &str,
+        env: &impl Fn(&str) -> Option<String>,
+    ) -> Result<Self, ConfigError> {
         let raw = AppConfig::load_from_str(yaml, env)?;
-        Ok(Self { output_dir: "reports".into(), formats: vec![], raw })
+        Ok(Self {
+            output_dir: "reports".into(),
+            formats: vec![],
+            raw,
+        })
     }
-    pub fn load_from_path(path: &Path, env: &impl Fn(&str) -> Option<String>) -> Result<Self, ConfigError> {
+    pub fn load_from_path(
+        path: &Path,
+        env: &impl Fn(&str) -> Option<String>,
+    ) -> Result<Self, ConfigError> {
         let raw = AppConfig::load_from_path(path, env)?;
-        Ok(Self { output_dir: "reports".into(), formats: vec![], raw })
+        Ok(Self {
+            output_dir: "reports".into(),
+            formats: vec![],
+            raw,
+        })
     }
     pub fn scope(&self) -> ScopeConfig {
         self.raw.scope.clone()

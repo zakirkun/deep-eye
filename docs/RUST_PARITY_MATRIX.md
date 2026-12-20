@@ -75,7 +75,7 @@ Extra Rust subcommands: `onboard`, `agent`, `mcp` (serve/servers/tools/call), `s
 | `experimental` | CVE matching seed + config view | Partial (full scrapers not ported; offline seed + schema) |
 | `mobile` | `checks/classic/mobile.rs` static/manifest/plist/ssl-pin/ai-chain | Implemented (Frida attach external, Python parity) |
 | `plugin_manager` | `plugins/mod.rs` declarative JSON/YAML plugins + trait | Implemented (Rust-native plugins; Python drop-ins not executed) |
-| `notifications` | Python `utils/notification_manager.py` only | Not ported (documented gap; CLI does not send external notifications) |
+| `notifications` | `deep-eye-engine/src/notify.rs` (Slack/Discord webhook + SMTP plan + sanitization) | Implemented (SMTP delivery plan external) |
 | `secrets_scanner` | `secrets/mod.rs` patterns + entropy + whitelist | Implemented |
 | `tools` | `deep-eye-tools/src/container.rs` + `config.example.yaml` tools runtime | Container |
 
@@ -164,8 +164,8 @@ Image: `docker/kali-tools/Dockerfile` (Kali Rolling curated toolset), CI build j
    use external proxy/container for impersonation needs.
 2. `challenge_solver` Playwright solve and `browser_automation`: detected/structured but
    browser runtime is external, not a host-installed pentest binary.
-3. `notifications`: Python SMTP/Slack/Discord sender not ported to Rust (no Rust CLI
-   notification yet); can be added as a small HTTP/SMTP client later.
+3. `notifications`: Rust builds webhook payloads and sends Slack/Discord HTTP webhooks; SMTP
+transport is represented as an explicit plan and requires an external mail relay config.
 4. `cve_intelligence` online NVD/OSV scrapers and pickle RAG: Rust has offline schema,
    correlate engine, seed entries, reference links; full online sync is backlog (P0/P1 in
    `docs/research/IMPLEMENTATION_BACKLOG.md`).

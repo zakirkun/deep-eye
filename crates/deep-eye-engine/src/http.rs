@@ -11,15 +11,25 @@ use std::time::{Duration, Instant};
 
 #[derive(Debug, thiserror::Error)]
 pub enum HttpError {
-    #[error("invalid URL: {0}")] InvalidUrl(String),
-    #[error("request failed: {0}")] Request(String),
-    #[error("response too large ({0} bytes > {1})")] TooLarge(usize, usize),
-    #[error("denied by scope: {0}")] ScopeDenied(String),
-    #[error("response timeout")] Timeout,
+    #[error("invalid URL: {0}")]
+    InvalidUrl(String),
+    #[error("request failed: {0}")]
+    Request(String),
+    #[error("response too large ({0} bytes > {1})")]
+    TooLarge(usize, usize),
+    #[error("denied by scope: {0}")]
+    ScopeDenied(String),
+    #[error("response timeout")]
+    Timeout,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum HttpMethod { Get, Post, Head, Options }
+pub enum HttpMethod {
+    Get,
+    Post,
+    Head,
+    Options,
+}
 
 #[derive(Debug, Clone)]
 pub struct HttpConfig {
@@ -67,9 +77,13 @@ pub struct HttpResponse {
 
 impl HttpResponse {
     pub fn header(&self, name: &str) -> Option<&str> {
-        self.headers.get(&name.to_ascii_lowercase()).map(|s| s.as_str())
+        self.headers
+            .get(&name.to_ascii_lowercase())
+            .map(|s| s.as_str())
     }
-    pub fn text(&self) -> &str { &self.body }
+    pub fn text(&self) -> &str {
+        &self.body
+    }
 }
 
 pub struct HttpClient {
@@ -86,7 +100,10 @@ impl HttpClient {
     pub fn new(config: HttpConfig, scope: Option<ScopePolicy>) -> Result<Self, HttpError> {
         let mut default_headers = HeaderMap::new();
         let insert = |map: &mut HeaderMap, k: &str, v: &str| {
-            if let (Ok(n), Ok(val)) = (HeaderName::from_bytes(k.as_bytes()), HeaderValue::from_str(v)) {
+            if let (Ok(n), Ok(val)) = (
+                HeaderName::from_bytes(k.as_bytes()),
+                HeaderValue::from_str(v),
+            ) {
                 map.insert(n, val);
             }
         };
@@ -94,7 +111,12 @@ impl HttpClient {
         insert(&mut default_headers, "Accept", "*/*");
         insert(&mut default_headers, "Accept-Language", "en-US,en;q=0.9");
         if !config.cookies.is_empty() {
-            let cookie = config.cookies.iter().map(|(k,v)| format!("{k}={v}")).collect::<Vec<_>>().join("; ");
+            let cookie = config
+                .cookies
+                .iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join("; ");
             insert(&mut default_headers, "Cookie", &cookie);
         }
         let mut builder = reqwest::Client::builder()
@@ -108,10 +130,14 @@ impl HttpClient {
             });
         if let Some(proxy) = &config.proxy {
             if !proxy.trim().is_empty() {
-                builder = builder.proxy(reqwest::Proxy::all(proxy).map_err(|e| HttpError::Request(e.to_string()))?);
+                builder = builder.proxy(
+                    reqwest::Proxy::all(proxy).map_err(|e| HttpError::Request(e.to_string()))?,
+                );
             }
         }
-        let client = builder.build().map_err(|e| HttpError::Request(e.to_string()))?;
+        let client = builder
+            .build()
+            .map_err(|e| HttpError::Request(e.to_string()))?;
         let interval = if config.requests_per_second > 0.0 {
             Duration::from_secs_f64(1.0 / config.requests_per_second)
         } else {
@@ -127,8 +153,12 @@ impl HttpClient {
         })
     }
 
-    pub fn config(&self) -> &HttpConfig { &self.config }
-    pub fn scope(&self) -> Option<&ScopePolicy> { self.scope.as_ref() }
+    pub fn config(&self) -> &HttpConfig {
+        &self.config
+    }
+    pub fn scope(&self) -> Option<&ScopePolicy> {
+        self.scope.as_ref()
+    }
 
     fn scope_check(&self, url: &str) -> Result<(), HttpError> {
         if let Some(scope) = &self.scope {
@@ -138,14 +168,22 @@ impl HttpClient {
     }
 
     pub async fn throttle(&self) {
-        if self.min_interval.is_zero() { return; }
+        if self.min_interval.is_zero() {
+            return;
+        }
         let sleep_for = {
-            let mut last = self.last_request.lock().unwrap();
-            let wait = if let Some(prev) = *last {
-                let elapsed = prev.elapsed();
-                if elapsed < self.min_interval { Some(self.min_interval - elapsed) } else { None }
-            } else { None };
-            wait
+            let last = self.last_request.lock().unwrap();
+            match *last {
+                Some(prev) => {
+                    let elapsed = prev.elapsed();
+                    if elapsed < self.min_interval {
+                        Some(self.min_interval - elapsed)
+                    } else {
+                        None
+                    }
+                }
+                None => None,
+            }
         };
         if let Some(d) = sleep_for {
             tokio::time::sleep(d).await;
@@ -203,15 +241,25 @@ impl HttpClient {
                     let final_url = resp.url().to_string();
                     if let Some(scope) = &self.scope {
                         if let Err(reason) = scope.check(&final_url) {
-                            return Err(HttpError::ScopeDenied(format!("redirect target {final_url}: {reason}")));
+                            return Err(HttpError::ScopeDenied(format!(
+                                "redirect target {final_url}: {reason}"
+                            )));
                         }
                     }
                     let headers_map: BTreeMap<String, String> = resp
                         .headers()
                         .iter()
-                        .map(|(k, v)| (k.to_string().to_ascii_lowercase(), v.to_str().unwrap_or("").to_string()))
+                        .map(|(k, v)| {
+                            (
+                                k.to_string().to_ascii_lowercase(),
+                                v.to_str().unwrap_or("").to_string(),
+                            )
+                        })
                         .collect();
-                    let bytes = resp.bytes().await.map_err(|e| HttpError::Request(e.to_string()))?;
+                    let bytes = resp
+                        .bytes()
+                        .await
+                        .map_err(|e| HttpError::Request(e.to_string()))?;
                     let size = bytes.len();
                     if size > self.config.max_response_size {
                         return Err(HttpError::TooLarge(size, self.config.max_response_size));
@@ -228,7 +276,11 @@ impl HttpClient {
                     });
                 }
                 Err(e) => {
-                    let retryable = e.is_timeout() || e.is_connect() || e.status().map(|s| s.as_u16() == 429 || s.as_u16() >= 500).unwrap_or(false);
+                    let retryable = e.is_timeout()
+                        || e.is_connect()
+                        || e.status()
+                            .map(|s| s.as_u16() == 429 || s.as_u16() >= 500)
+                            .unwrap_or(false);
                     last_err = Some(HttpError::Request(e.to_string()));
                     if !retryable || attempt + 1 >= attempts {
                         break;
@@ -240,20 +292,41 @@ impl HttpClient {
         Err(last_err.unwrap_or_else(|| HttpError::Request("request failed".into())))
     }
 
-    pub async fn get(&self, url: &str, headers: Option<BTreeMap<String, String>>) -> Result<HttpResponse, HttpError> {
-        self.request(HttpMethod::Get, url, headers, None, None, None).await
+    pub async fn get(
+        &self,
+        url: &str,
+        headers: Option<BTreeMap<String, String>>,
+    ) -> Result<HttpResponse, HttpError> {
+        self.request(HttpMethod::Get, url, headers, None, None, None)
+            .await
     }
-    pub async fn get_no_redirect(&self, url: &str, headers: Option<BTreeMap<String, String>>) -> Result<HttpResponse, HttpError> {
-        self.request(HttpMethod::Get, url, headers, None, None, Some(false)).await
+    pub async fn get_no_redirect(
+        &self,
+        url: &str,
+        headers: Option<BTreeMap<String, String>>,
+    ) -> Result<HttpResponse, HttpError> {
+        self.request(HttpMethod::Get, url, headers, None, None, Some(false))
+            .await
     }
-    pub async fn post(&self, url: &str, body: Option<String>, content_type: Option<&str>, headers: Option<BTreeMap<String, String>>) -> Result<HttpResponse, HttpError> {
-        self.request(HttpMethod::Post, url, headers, body, content_type, None).await
+    pub async fn post(
+        &self,
+        url: &str,
+        body: Option<String>,
+        content_type: Option<&str>,
+        headers: Option<BTreeMap<String, String>>,
+    ) -> Result<HttpResponse, HttpError> {
+        self.request(HttpMethod::Post, url, headers, body, content_type, None)
+            .await
     }
     pub async fn head(&self, url: &str) -> Result<HttpResponse, HttpError> {
-        self.request(HttpMethod::Head, url, None, None, None, None).await
+        self.request(HttpMethod::Head, url, None, None, None, None)
+            .await
     }
     pub fn set_header(&self, key: &str, value: &str) {
-        self.header_override.lock().unwrap().insert(key.to_string(), value.to_string());
+        self.header_override
+            .lock()
+            .unwrap()
+            .insert(key.to_string(), value.to_string());
     }
     pub fn remove_header(&self, key: &str) {
         self.header_override.lock().unwrap().remove(key);

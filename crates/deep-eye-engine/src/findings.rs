@@ -3,20 +3,15 @@
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Default, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Severity {
+    #[default]
     Info,
     Low,
     Medium,
     High,
     Critical,
-}
-
-impl Default for Severity {
-    fn default() -> Self {
-        Severity::Info
-    }
 }
 
 impl Severity {
@@ -100,7 +95,13 @@ pub struct Vuln {
 }
 
 impl Vuln {
-    pub fn new(kind: impl Into<String>, severity: impl Into<String>, url: impl Into<String>, evidence: impl Into<String>, remediation: impl Into<String>) -> Self {
+    pub fn new(
+        kind: impl Into<String>,
+        severity: impl Into<String>,
+        url: impl Into<String>,
+        evidence: impl Into<String>,
+        remediation: impl Into<String>,
+    ) -> Self {
         Self {
             kind: kind.into(),
             severity: severity.into(),
@@ -110,7 +111,11 @@ impl Vuln {
             ..Self::default()
         }
     }
-    pub fn with(param: Option<String>, payload: Option<String>, description: impl Into<String>) -> Self {
+    pub fn with(
+        param: Option<String>,
+        payload: Option<String>,
+        description: impl Into<String>,
+    ) -> Self {
         Self {
             parameter: param,
             payload,

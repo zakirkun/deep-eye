@@ -203,7 +203,15 @@ pub fn parse_skill_file(path: &Path, require_frontmatter: bool) -> Result<Skill,
     })
 }
 
-fn split_frontmatter(raw: &str) -> Result<(Option<std::collections::BTreeMap<String, deep_eye_core::yaml::Value>>, String), SkillError> {
+fn split_frontmatter(
+    raw: &str,
+) -> Result<
+    (
+        Option<std::collections::BTreeMap<String, deep_eye_core::yaml::Value>>,
+        String,
+    ),
+    SkillError,
+> {
     let stripped = raw.strip_prefix('\u{feff}').unwrap_or(raw);
     if let Some(rest) = stripped
         .strip_prefix("---\n")

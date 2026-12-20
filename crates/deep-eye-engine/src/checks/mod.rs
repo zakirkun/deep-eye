@@ -2,5 +2,5 @@
 //! Checks are pure-ish async funcs over HttpClient + response context.
 
 pub mod builtin;
-pub mod feature;
 pub mod classic;
+pub mod feature;

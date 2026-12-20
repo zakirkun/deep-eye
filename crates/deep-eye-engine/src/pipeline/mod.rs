@@ -35,10 +35,17 @@ pub struct AuthSessionStore {
 
 impl AuthSessionStore {
     pub fn new(config: AuthSessionConfig) -> Self {
-        Self { config, active_role: None }
+        Self {
+            config,
+            active_role: None,
+        }
     }
     pub fn apply_role(&mut self, role: &str) -> Result<&AuthRole, String> {
-        let r = self.config.roles.get(role).ok_or_else(|| format!("unknown role: {role}"))?;
+        let r = self
+            .config
+            .roles
+            .get(role)
+            .ok_or_else(|| format!("unknown role: {role}"))?;
         self.active_role = Some(role.to_string());
         Ok(r)
     }
@@ -50,12 +57,17 @@ impl AuthSessionStore {
         Self::new(cfg)
     }
     pub fn save_to_file(&self) -> Result<(), String> {
-        if self.config.store_path.is_empty() { return Ok(()); }
+        if self.config.store_path.is_empty() {
+            return Ok(());
+        }
         if let Some(parent) = std::path::Path::new(&self.config.store_path).parent() {
             let _ = std::fs::create_dir_all(parent);
         }
-        std::fs::write(&self.config.store_path, serde_json::to_string_pretty(&self.config).map_err(|e| e.to_string())?)
-            .map_err(|e| e.to_string())
+        std::fs::write(
+            &self.config.store_path,
+            serde_json::to_string_pretty(&self.config).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())
     }
 }
 
@@ -113,18 +125,34 @@ pub struct AuthCheck {
 
 pub fn load_login_macro(path: &str) -> Result<LoginMacro, String> {
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    serde_json::from_str(&text).or_else(|_| deep_eye_core::yaml::from_value(deep_eye_core::yaml::from_str(&text).map_err(|e| e.to_string())?).map_err(|e| e.to_string()))
+    serde_json::from_str(&text).or_else(|_| {
+        deep_eye_core::yaml::from_value(
+            deep_eye_core::yaml::from_str(&text).map_err(|e| e.to_string())?,
+        )
+        .map_err(|e| e.to_string())
+    })
 }
 
 pub fn extract_csrf_value(html: &str, selector: &str) -> Option<String> {
-    if let Some(cap) = Regex::new(r#"input\[name=["']?([\w-]+)["']?\]"#).ok()?.captures(selector) {
+    if let Some(cap) = Regex::new(r#"input\[name=["']?([\w-]+)["']?\]"#)
+        .ok()?
+        .captures(selector)
+    {
         let name = &cap[1];
         for pat in [
-            format!(r#"(?i)<input[^>]+name=["']?{}["']?[^>]+value=["']([^"']+)["']"#, regex::escape(name)),
-            format!(r#"(?i)<input[^>]+value=["']([^"']+)["'][^>]+name=["']?{}["']?"#, regex::escape(name)),
+            format!(
+                r#"(?i)<input[^>]+name=["']?{}["']?[^>]+value=["']([^"']+)["']"#,
+                regex::escape(name)
+            ),
+            format!(
+                r#"(?i)<input[^>]+value=["']([^"']+)["'][^>]+name=["']?{}["']?"#,
+                regex::escape(name)
+            ),
         ] {
             if let Ok(re) = Regex::new(&pat) {
-                if let Some(c) = re.captures(html) { return Some(c[1].to_string()); }
+                if let Some(c) = re.captures(html) {
+                    return Some(c[1].to_string());
+                }
             }
         }
     }
@@ -140,20 +168,38 @@ pub async fn play_login_macro(http: &HttpClient, macro_: &LoginMacro) -> bool {
     let mut last_body = String::new();
     let subst = |s: &str, vars: &BTreeMap<String, String>| -> String {
         let mut out = s.to_string();
-        for (k, v) in vars { out = out.replace(&format!("${{{k}}}"), v); }
+        for (k, v) in vars {
+            out = out.replace(&format!("${{{k}}}"), v);
+        }
         out
     };
     for step in &macro_.steps {
         let action = step.action.as_str();
         match action {
             "get" => {
-                let Some(url) = step.url.as_deref().map(|u| subst(u, &vars)) else { continue };
+                let Some(url) = step.url.as_deref().map(|u| subst(u, &vars)) else {
+                    continue;
+                };
                 let mut headers = BTreeMap::new();
-                for (k, v) in &step.headers { headers.insert(k.clone(), subst(v, &vars)); }
-                match http.get(&url, if headers.is_empty() { None } else { Some(headers) }).await {
+                for (k, v) in &step.headers {
+                    headers.insert(k.clone(), subst(v, &vars));
+                }
+                match http
+                    .get(
+                        &url,
+                        if headers.is_empty() {
+                            None
+                        } else {
+                            Some(headers)
+                        },
+                    )
+                    .await
+                {
                     Ok(r) => {
                         if let Some(expect) = step.expect_status {
-                            if r.status != expect { return false; }
+                            if r.status != expect {
+                                return false;
+                            }
                         }
                         last_body = r.body;
                     }
@@ -161,19 +207,64 @@ pub async fn play_login_macro(http: &HttpClient, macro_: &LoginMacro) -> bool {
                 }
             }
             "post" => {
-                let Some(url) = step.url.as_deref().map(|u| subst(u, &vars)) else { continue };
+                let Some(url) = step.url.as_deref().map(|u| subst(u, &vars)) else {
+                    continue;
+                };
                 let mut data = serde_json::Map::new();
-                for (k, v) in &step.data { data.insert(k.clone(), serde_json::Value::String(subst(v, &vars))); }
+                for (k, v) in &step.data {
+                    data.insert(k.clone(), serde_json::Value::String(subst(v, &vars)));
+                }
                 let mut headers = BTreeMap::new();
-                for (k, v) in &step.headers { headers.insert(k.clone(), subst(v, &vars)); }
+                for (k, v) in &step.headers {
+                    headers.insert(k.clone(), subst(v, &vars));
+                }
                 let body = serde_json::Value::Object(data).to_string();
-                let is_json = headers.keys().any(|k| k.eq_ignore_ascii_case("content-type") && headers.get(k).map(|v| v.contains("json")).unwrap_or(false));
-                let ct = if is_json { "application/json" } else { "application/x-www-form-urlencoded" };
-                let body = if is_json { body } else { step.data.iter().map(|(k,v)| format!("{}={}", urlencoding(k), urlencoding(&subst(v, &vars)))).collect::<Vec<_>>().join("&") };
-                match http.post(&url, Some(body), Some(ct), if headers.is_empty() { None } else { Some(headers) }).await {
+                let is_json = headers.keys().any(|k| {
+                    k.eq_ignore_ascii_case("content-type")
+                        && headers.get(k).map(|v| v.contains("json")).unwrap_or(false)
+                });
+                let ct = if is_json {
+                    "application/json"
+                } else {
+                    "application/x-www-form-urlencoded"
+                };
+                let body = if is_json {
+                    body
+                } else {
+                    step.data
+                        .iter()
+                        .map(|(k, v)| {
+                            format!("{}={}", urlencoding(k), urlencoding(&subst(v, &vars)))
+                        })
+                        .collect::<Vec<_>>()
+                        .join("&")
+                };
+                match http
+                    .post(
+                        &url,
+                        Some(body),
+                        Some(ct),
+                        if headers.is_empty() {
+                            None
+                        } else {
+                            Some(headers)
+                        },
+                    )
+                    .await
+                {
                     Ok(r) => {
-                        if let Some(expect) = step.expect_status { if r.status != expect { return false; } }
-                        if let (Some(name), Some(val)) = (&step.save_as, &step.name) { let _ = val; vars.insert(name.clone(), r.header("location").unwrap_or("").to_string()); }
+                        if let Some(expect) = step.expect_status {
+                            if r.status != expect {
+                                return false;
+                            }
+                        }
+                        if let (Some(name), Some(val)) = (&step.save_as, &step.name) {
+                            let _ = val;
+                            vars.insert(
+                                name.clone(),
+                                r.header("location").unwrap_or("").to_string(),
+                            );
+                        }
                         last_body = r.body;
                     }
                     Err(_) => return false,
@@ -204,9 +295,19 @@ pub async fn play_login_macro(http: &HttpClient, macro_: &LoginMacro) -> bool {
     if let Some(check) = &macro_.auth_check {
         if let Some(url) = &check.url {
             if let Ok(r) = http.get(url, None).await {
-                if !check.expect_status.is_empty() && !check.expect_status.contains(&r.status) { return false; }
-                if let Some(t) = &check.expect_text { if !r.body.contains(t) { return false; } }
-                if let Some(t) = &check.reject_text { if r.body.contains(t) { return false; } }
+                if !check.expect_status.is_empty() && !check.expect_status.contains(&r.status) {
+                    return false;
+                }
+                if let Some(t) = &check.expect_text {
+                    if !r.body.contains(t) {
+                        return false;
+                    }
+                }
+                if let Some(t) = &check.reject_text {
+                    if r.body.contains(t) {
+                        return false;
+                    }
+                }
                 return true;
             }
             return false;
@@ -216,7 +317,15 @@ pub async fn play_login_macro(http: &HttpClient, macro_: &LoginMacro) -> bool {
 }
 
 fn urlencoding(s: &str) -> String {
-    s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect()
+    s.bytes()
+        .map(|b| {
+            if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) {
+                (b as char).to_string()
+            } else {
+                format!("%{b:02X}")
+            }
+        })
+        .collect()
 }
 
 // ---------------- CAPTCHA + Challenge detection ----------------
@@ -224,23 +333,46 @@ fn urlencoding(s: &str) -> String {
 pub fn detect_captcha(html: &str, vendors: &[String]) -> Option<String> {
     let lower = html.to_ascii_lowercase();
     let checks: [(&str, &[&str]); 4] = [
-        ("recaptcha", &["g-recaptcha", "recaptcha/api.js", "recaptcha.net"]),
+        (
+            "recaptcha",
+            &["g-recaptcha", "recaptcha/api.js", "recaptcha.net"],
+        ),
         ("hcaptcha", &["h-captcha", "hcaptcha.com/1/api.js"]),
-        ("turnstile", &["cf-turnstile", "challenges.cloudflare.com/turnstile"]),
-        ("generic", &["captcha", "are you human", "verify you are human"]),
+        (
+            "turnstile",
+            &["cf-turnstile", "challenges.cloudflare.com/turnstile"],
+        ),
+        (
+            "generic",
+            &["captcha", "are you human", "verify you are human"],
+        ),
     ];
     for (vendor, sigs) in checks {
-        if !vendors.is_empty() && !vendors.iter().any(|v| v.eq_ignore_ascii_case(vendor)) { continue; }
-        if sigs.iter().any(|s| lower.contains(s)) { return Some(vendor.to_string()); }
+        if !vendors.is_empty() && !vendors.iter().any(|v| v.eq_ignore_ascii_case(vendor)) {
+            continue;
+        }
+        if sigs.iter().any(|s| lower.contains(s)) {
+            return Some(vendor.to_string());
+        }
     }
     None
 }
 
 pub fn detect_challenge(html: &str, headers: &BTreeMap<String, String>) -> Option<String> {
-    let server = headers.get("server").cloned().unwrap_or_default().to_ascii_lowercase();
+    let server = headers
+        .get("server")
+        .cloned()
+        .unwrap_or_default()
+        .to_ascii_lowercase();
     let lower = html.to_ascii_lowercase();
-    if headers.get("cf-mitigated").map(|v| v.eq_ignore_ascii_case("challenge")).unwrap_or(false)
-        || (server.contains("cloudflare") && (lower.contains("just a moment") || lower.contains("cf-chl") || lower.contains("checking your browser")))
+    if headers
+        .get("cf-mitigated")
+        .map(|v| v.eq_ignore_ascii_case("challenge"))
+        .unwrap_or(false)
+        || (server.contains("cloudflare")
+            && (lower.contains("just a moment")
+                || lower.contains("cf-chl")
+                || lower.contains("checking your browser")))
     {
         return Some("cloudflare".into());
     }
@@ -266,10 +398,15 @@ impl InterceptingProxyConfig {
     }
     pub fn build_command(&self) -> Vec<String> {
         vec![
-            "mitmweb".into(), "--listen-host".into(), self.bind_host.clone(),
-            "--listen-port".into(), self.proxy_port.to_string(),
-            "--web-host".into(), self.bind_host.clone(),
-            "--web-port".into(), self.mitmweb_port.to_string(),
+            "mitmweb".into(),
+            "--listen-host".into(),
+            self.bind_host.clone(),
+            "--listen-port".into(),
+            self.proxy_port.to_string(),
+            "--web-host".into(),
+            self.bind_host.clone(),
+            "--web-port".into(),
+            self.mitmweb_port.to_string(),
             "--no-web-open-browser".into(),
         ]
     }
@@ -302,10 +439,18 @@ pub struct OastServer {
 
 impl OastServer {
     pub fn new(config: OastConfig) -> Self {
-        Self { config, callbacks: Arc::new(Mutex::new(Vec::new())), shutdown: None }
+        Self {
+            config,
+            callbacks: Arc::new(Mutex::new(Vec::new())),
+            shutdown: None,
+        }
     }
     pub fn callback_url(&self) -> String {
-        let host = if self.config.host.is_empty() || self.config.host == "0.0.0.0" { "127.0.0.1" } else { &self.config.host };
+        let host = if self.config.host.is_empty() || self.config.host == "0.0.0.0" {
+            "127.0.0.1"
+        } else {
+            &self.config.host
+        };
         format!("http://{host}:{}/callback", self.config.port)
     }
     pub fn callbacks(&self) -> Vec<CallbackEntry> {
@@ -313,7 +458,8 @@ impl OastServer {
     }
     pub fn start(&mut self) -> Result<(), String> {
         use tokio::io::{AsyncReadExt, AsyncWriteExt};
-        let listener = std::net::TcpListener::bind((self.config.host.as_str(), self.config.port)).map_err(|e| e.to_string())?;
+        let listener = std::net::TcpListener::bind((self.config.host.as_str(), self.config.port))
+            .map_err(|e| e.to_string())?;
         listener.set_nonblocking(true).map_err(|e| e.to_string())?;
         let listener = tokio::net::TcpListener::from_std(listener).map_err(|e| e.to_string())?;
         let (tx, mut rx) = tokio::sync::oneshot::channel::<()>();
@@ -358,7 +504,9 @@ impl OastServer {
         Ok(())
     }
     pub fn stop(&mut self) {
-        if let Some(tx) = self.shutdown.take() { let _ = tx.send(()); }
+        if let Some(tx) = self.shutdown.take() {
+            let _ = tx.send(());
+        }
     }
 }
 
@@ -401,17 +549,32 @@ mod tests {
 
     #[test]
     fn captcha_and_challenge_detection() {
-        assert_eq!(detect_captcha("<div class=\"g-recaptcha\"></div>", &[]), Some("recaptcha".into()));
+        assert_eq!(
+            detect_captcha("<div class=\"g-recaptcha\"></div>", &[]),
+            Some("recaptcha".into())
+        );
         assert_eq!(detect_captcha("<p>captcha</p>", &["hcaptcha".into()]), None);
         let mut h = BTreeMap::new();
         h.insert("cf-mitigated".into(), "challenge".into());
-        assert_eq!(detect_challenge("<html></html>", &h), Some("cloudflare".into()));
+        assert_eq!(
+            detect_challenge("<html></html>", &h),
+            Some("cloudflare".into())
+        );
     }
 
     #[test]
     fn csrf_extraction_variants() {
-        assert_eq!(extract_csrf_value("<input name=\"csrf_token\" value=\"abc123\">", "input[name=csrf_token]"), Some("abc123".into()));
-        assert_eq!(extract_csrf_value("<meta name=\"csrf-token\" content=\"meta456\">", "meta"), Some("meta456".into()));
+        assert_eq!(
+            extract_csrf_value(
+                "<input name=\"csrf_token\" value=\"abc123\">",
+                "input[name=csrf_token]"
+            ),
+            Some("abc123".into())
+        );
+        assert_eq!(
+            extract_csrf_value("<meta name=\"csrf-token\" content=\"meta456\">", "meta"),
+            Some("meta456".into())
+        );
     }
 
     #[tokio::test]
@@ -420,7 +583,11 @@ mod tests {
             let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
             l.local_addr().unwrap().port()
         };
-        let mut srv = OastServer::new(OastConfig { enabled: true, host: "127.0.0.1".into(), port });
+        let mut srv = OastServer::new(OastConfig {
+            enabled: true,
+            host: "127.0.0.1".into(),
+            port,
+        });
         srv.start().unwrap();
         let url = srv.callback_url();
         let client = reqwest::Client::new();

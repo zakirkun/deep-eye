@@ -5,11 +5,11 @@ pub mod cpe;
 pub mod memory;
 pub mod redact;
 pub mod scope;
-pub mod timeutil;
-pub mod yaml;
 pub mod tech;
+pub mod timeutil;
 pub mod version;
 pub mod vuln;
+pub mod yaml;
 
 pub use cpe::Cpe23;
 pub use tech::{normalize_technology, Technology};

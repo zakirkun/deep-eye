@@ -21,8 +21,8 @@ impl Default for CrawlConfig {
             max_depth: 2,
             max_urls: 1000,
             exclude_extensions: vec![
-                ".jpg", ".jpeg", ".png", ".gif", ".css", ".js", ".woff", ".woff2", ".ttf",
-                ".svg", ".ico",
+                ".jpg", ".jpeg", ".png", ".gif", ".css", ".js", ".woff", ".woff2", ".ttf", ".svg",
+                ".ico",
             ]
             .into_iter()
             .map(String::from)
@@ -34,7 +34,10 @@ impl Default for CrawlConfig {
 
 /// Same as Python `ScannerEngine._should_include_url`.
 pub fn should_include_url(url: &str, cfg: &CrawlConfig, scope: Option<&ScopePolicy>) -> bool {
-    let parsed = match Url::parse(url) { Ok(u) => u, Err(_) => return false };
+    let parsed = match Url::parse(url) {
+        Ok(u) => u,
+        Err(_) => return false,
+    };
     let path = parsed.path();
     let lower = path.to_ascii_lowercase();
     for ext in &cfg.exclude_extensions {
@@ -60,13 +63,20 @@ pub fn should_include_url(url: &str, cfg: &CrawlConfig, scope: Option<&ScopePoli
 
 /// Extract links from HTML (href, src, action) with basic URL resolution.
 pub fn extract_links(base_url: &str, html: &str) -> Vec<String> {
-    let base = match Url::parse(base_url) { Ok(u) => u, Err(_) => return vec![] };
+    let base = match Url::parse(base_url) {
+        Ok(u) => u,
+        Err(_) => return vec![],
+    };
     let re = Regex::new(r#"(?i)(?:href|src|action)\s*=\s*["']([^"'#]+)["']"#).unwrap();
     let mut out = Vec::new();
     let mut seen = HashSet::new();
     for cap in re.captures_iter(html) {
         let raw = cap[1].trim();
-        if raw.is_empty() || raw.starts_with("javascript:") || raw.starts_with("mailto:") || raw.starts_with("data:") {
+        if raw.is_empty()
+            || raw.starts_with("javascript:")
+            || raw.starts_with("mailto:")
+            || raw.starts_with("data:")
+        {
             continue;
         }
         if let Ok(joined) = base.join(raw) {
@@ -83,7 +93,10 @@ pub fn extract_links(base_url: &str, html: &str) -> Vec<String> {
 
 fn same_host(a: &str, b: &str) -> bool {
     match (Url::parse(a), Url::parse(b)) {
-        (Ok(ua), Ok(ub)) => ua.host_str().map(|h| h.to_ascii_lowercase()) == ub.host_str().map(|h| h.to_ascii_lowercase()),
+        (Ok(ua), Ok(ub)) => {
+            ua.host_str().map(|h| h.to_ascii_lowercase())
+                == ub.host_str().map(|h| h.to_ascii_lowercase())
+        }
         _ => false,
     }
 }
@@ -138,7 +151,14 @@ pub async fn crawl(
             Err(e) => errors.push(format!("{url}: {e}")),
         }
     }
-    CrawlResult { urls: order, pages, errors }
+    CrawlResult {
+        urls: order,
+        pages,
+        errors,
+    }
 }
 
-pub fn dedupe_urls(urls: Vec<String>) -> Vec<Vuln> { let _ = urls; Vec::new() }
+pub fn dedupe_urls(urls: Vec<String>) -> Vec<Vuln> {
+    let _ = urls;
+    Vec::new()
+}

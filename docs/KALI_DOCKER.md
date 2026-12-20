@@ -75,3 +75,16 @@ curl, jq, openssl. `tool_spec()` marks each as `runtime: "docker-kali"`,
   `--read-only`, non-root uid 10001: nmap, ffuf, whatweb, sqlmap, wafw00f, dig,
   jq, openssl, httpx, nuclei, subfinder, naabu print version/help.
 - No target scans were run; no pentest binaries are installed on the host.
+
+
+## CI image workflow
+
+`.github/workflows/rust-ci.yml` has:
+- `docker-kali-image`: builds `docker/kali-tools/Dockerfile` on every push/PR (no push to a
+  registry), then runs an offline version smoke with `--network none --cap-drop ALL
+  --read-only --user 10001`.
+- `docker-kali-publish`: on `main` or tags only, pushes
+  `ghcr.io/<owner>/deep-eye-kali-tools:<sha>` using `GITHUB_TOKEN` (`packages: write`);
+  no hardcoded secrets. PRs never push.
+- Local tests use fake-docker unit tests; real-daemon smoke stays manual/optional
+  (`scripts/build-kali-tools.sh`), so CI does not require a privileged daemon.

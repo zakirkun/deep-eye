@@ -25,25 +25,51 @@ pub enum Value {
 
 impl Value {
     pub fn as_mapping(&self) -> Option<&BTreeMap<String, Value>> {
-        if let Value::Mapping(m) = self { Some(m) } else { None }
+        if let Value::Mapping(m) = self {
+            Some(m)
+        } else {
+            None
+        }
     }
     pub fn as_sequence(&self) -> Option<&Vec<Value>> {
-        if let Value::Sequence(s) = self { Some(s) } else { None }
+        if let Value::Sequence(s) = self {
+            Some(s)
+        } else {
+            None
+        }
     }
     pub fn as_str(&self) -> Option<&str> {
-        if let Value::String(s) = self { Some(s) } else { None }
+        if let Value::String(s) = self {
+            Some(s)
+        } else {
+            None
+        }
     }
     pub fn as_bool(&self) -> Option<bool> {
-        if let Value::Bool(b) = self { Some(*b) } else { None }
+        if let Value::Bool(b) = self {
+            Some(*b)
+        } else {
+            None
+        }
     }
     pub fn as_i64(&self) -> Option<i64> {
-        match self { Value::Int(i) => Some(*i), _ => None }
+        match self {
+            Value::Int(i) => Some(*i),
+            _ => None,
+        }
     }
     pub fn as_u64(&self) -> Option<u64> {
-        match self { Value::Int(i) if *i >= 0 => Some(*i as u64), _ => None }
+        match self {
+            Value::Int(i) if *i >= 0 => Some(*i as u64),
+            _ => None,
+        }
     }
     pub fn as_f64(&self) -> Option<f64> {
-        match self { Value::Float(f) => Some(*f), Value::Int(i) => Some(*i as f64), _ => None }
+        match self {
+            Value::Float(f) => Some(*f),
+            Value::Int(i) => Some(*i as f64),
+            _ => None,
+        }
     }
     pub fn get(&self, key: &str) -> Option<&Value> {
         self.as_mapping()?.get(key)
@@ -61,12 +87,16 @@ impl Serialize for Value {
             Value::String(s) => serializer.serialize_str(s),
             Value::Sequence(items) => {
                 let mut seq = serializer.serialize_seq(Some(items.len()))?;
-                for it in items { seq.serialize_element(it)?; }
+                for it in items {
+                    seq.serialize_element(it)?;
+                }
                 seq.end()
             }
             Value::Mapping(map) => {
                 let mut m = serializer.serialize_map(Some(map.len()))?;
-                for (k, v) in map { m.serialize_entry(k, v)?; }
+                for (k, v) in map {
+                    m.serialize_entry(k, v)?;
+                }
                 m.end()
             }
         }
@@ -81,23 +111,47 @@ impl<'de> Deserialize<'de> for Value {
             fn expecting(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
                 f.write_str("any YAML value")
             }
-            fn visit_unit<E>(self) -> Result<Value, E> { Ok(Value::Null) }
-            fn visit_none<E>(self) -> Result<Value, E> { Ok(Value::Null) }
+            fn visit_unit<E>(self) -> Result<Value, E> {
+                Ok(Value::Null)
+            }
+            fn visit_none<E>(self) -> Result<Value, E> {
+                Ok(Value::Null)
+            }
             fn visit_some<D: serde::Deserializer<'de>>(self, d: D) -> Result<Value, D::Error> {
                 Deserialize::deserialize(d)
             }
-            fn visit_bool<E>(self, v: bool) -> Result<Value, E> { Ok(Value::Bool(v)) }
-            fn visit_i64<E>(self, v: i64) -> Result<Value, E> { Ok(Value::Int(v)) }
-            fn visit_u64<E>(self, v: u64) -> Result<Value, E> { Ok(Value::Int(v as i64)) }
-            fn visit_f64<E>(self, v: f64) -> Result<Value, E> { Ok(Value::Float(v)) }
-            fn visit_str<E>(self, v: &str) -> Result<Value, E> { Ok(Value::String(v.to_string())) }
-            fn visit_string<E>(self, v: String) -> Result<Value, E> { Ok(Value::String(v)) }
-            fn visit_seq<A: serde::de::SeqAccess<'de>>(self, mut seq: A) -> Result<Value, A::Error> {
+            fn visit_bool<E>(self, v: bool) -> Result<Value, E> {
+                Ok(Value::Bool(v))
+            }
+            fn visit_i64<E>(self, v: i64) -> Result<Value, E> {
+                Ok(Value::Int(v))
+            }
+            fn visit_u64<E>(self, v: u64) -> Result<Value, E> {
+                Ok(Value::Int(v as i64))
+            }
+            fn visit_f64<E>(self, v: f64) -> Result<Value, E> {
+                Ok(Value::Float(v))
+            }
+            fn visit_str<E>(self, v: &str) -> Result<Value, E> {
+                Ok(Value::String(v.to_string()))
+            }
+            fn visit_string<E>(self, v: String) -> Result<Value, E> {
+                Ok(Value::String(v))
+            }
+            fn visit_seq<A: serde::de::SeqAccess<'de>>(
+                self,
+                mut seq: A,
+            ) -> Result<Value, A::Error> {
                 let mut out = Vec::new();
-                while let Some(item) = seq.next_element::<Value>()? { out.push(item); }
+                while let Some(item) = seq.next_element::<Value>()? {
+                    out.push(item);
+                }
                 Ok(Value::Sequence(out))
             }
-            fn visit_map<A: serde::de::MapAccess<'de>>(self, mut map: A) -> Result<Value, A::Error> {
+            fn visit_map<A: serde::de::MapAccess<'de>>(
+                self,
+                mut map: A,
+            ) -> Result<Value, A::Error> {
                 let mut out = BTreeMap::new();
                 while let Some((k, v)) = map.next_entry::<String, Value>()? {
                     out.insert(k, v);
@@ -155,9 +209,13 @@ fn parse_scalar(raw: &str, style: ScalarStyle) -> Value {
         "true" | "True" | "TRUE" => Value::Bool(true),
         "false" | "False" | "FALSE" => Value::Bool(false),
         _ => {
-            if let Ok(i) = raw.parse::<i64>() { return Value::Int(i); }
+            if let Ok(i) = raw.parse::<i64>() {
+                return Value::Int(i);
+            }
             if raw.contains('.') || raw.contains('e') || raw.contains('E') {
-                if let Ok(f) = raw.parse::<f64>() { return Value::Float(f); }
+                if let Ok(f) = raw.parse::<f64>() {
+                    return Value::Float(f);
+                }
             }
             Value::String(raw.to_string())
         }
@@ -189,7 +247,11 @@ pub fn from_str(text: &str) -> Result<Value, YamlError> {
                 }
             }
             Event::Alias(_) => push_value(&mut stack, &mut root, Value::Null),
-            Event::Nothing | Event::StreamStart | Event::StreamEnd | Event::DocumentStart(_) | Event::DocumentEnd => {}
+            Event::Nothing
+            | Event::StreamStart
+            | Event::StreamEnd
+            | Event::DocumentStart(_)
+            | Event::DocumentEnd => {}
         }
     }
     Ok(root.unwrap_or(Value::Null))
@@ -210,18 +272,33 @@ fn json_to_yaml_value(v: serde_json::Value) -> Value {
         serde_json::Value::Null => Value::Null,
         serde_json::Value::Bool(b) => Value::Bool(b),
         serde_json::Value::Number(n) => {
-            if let Some(i) = n.as_i64() { Value::Int(i) }
-            else if let Some(f) = n.as_f64() { Value::Float(f) }
-            else { Value::String(n.to_string()) }
+            if let Some(i) = n.as_i64() {
+                Value::Int(i)
+            } else if let Some(f) = n.as_f64() {
+                Value::Float(f)
+            } else {
+                Value::String(n.to_string())
+            }
         }
         serde_json::Value::String(s) => Value::String(s),
-        serde_json::Value::Array(items) => Value::Sequence(items.into_iter().map(json_to_yaml_value).collect()),
-        serde_json::Value::Object(map) => Value::Mapping(map.into_iter().map(|(k, v)| (k, json_to_yaml_value(v))).collect()),
+        serde_json::Value::Array(items) => {
+            Value::Sequence(items.into_iter().map(json_to_yaml_value).collect())
+        }
+        serde_json::Value::Object(map) => Value::Mapping(
+            map.into_iter()
+                .map(|(k, v)| (k, json_to_yaml_value(v)))
+                .collect(),
+        ),
     }
 }
 
 fn yaml_quote(s: &str) -> String {
-    if s.is_empty() || s.contains(['\n', '\r']) || s.starts_with([' ', '-', '?', '[', '{', '*', '&', '!', '%', '@', '`']) || matches!(s, "null" | "true" | "false") || s.parse::<f64>().is_ok() {
+    if s.is_empty()
+        || s.contains(['\n', '\r'])
+        || s.starts_with([' ', '-', '?', '[', '{', '*', '&', '!', '%', '@', '`'])
+        || matches!(s, "null" | "true" | "false")
+        || s.parse::<f64>().is_ok()
+    {
         serde_json::to_string(s).unwrap_or_else(|_| format!("{:?}", s))
     } else {
         s.to_string()
@@ -237,7 +314,9 @@ fn serialize_value(v: &Value, indent: usize) -> String {
         Value::Float(f) => f.to_string(),
         Value::String(s) => yaml_quote(s),
         Value::Sequence(items) => {
-            if items.is_empty() { return "[]".into(); }
+            if items.is_empty() {
+                return "[]".into();
+            }
             let mut out = String::new();
             for item in items {
                 match item {
@@ -245,26 +324,51 @@ fn serialize_value(v: &Value, indent: usize) -> String {
                         let mut first = true;
                         for (k, val) in map {
                             if first {
-                                out.push_str(&format!("{pad}- {}: {}\n", yaml_quote(k), serialize_value(val, indent + 2).trim_start()));
+                                out.push_str(&format!(
+                                    "{pad}- {}: {}\n",
+                                    yaml_quote(k),
+                                    serialize_value(val, indent + 2).trim_start()
+                                ));
                                 first = false;
                             } else {
-                                out.push_str(&format!("{pad}  {}: {}\n", yaml_quote(k), serialize_value(val, indent + 2).trim_start()));
+                                out.push_str(&format!(
+                                    "{pad}  {}: {}\n",
+                                    yaml_quote(k),
+                                    serialize_value(val, indent + 2).trim_start()
+                                ));
                             }
                         }
                     }
-                    _ => out.push_str(&format!("{pad}- {}\n", serialize_value(item, indent + 2).trim_start())),
+                    _ => out.push_str(&format!(
+                        "{pad}- {}\n",
+                        serialize_value(item, indent + 2).trim_start()
+                    )),
                 }
             }
             out
         }
         Value::Mapping(map) => {
-            if map.is_empty() { return "{}".into(); }
+            if map.is_empty() {
+                return "{}".into();
+            }
             let mut out = String::new();
             for (k, val) in map {
                 match val {
-                    Value::Mapping(m) if !m.is_empty() => out.push_str(&format!("{pad}{}:\n{}", yaml_quote(k), serialize_value(val, indent + 2))),
-                    Value::Sequence(items) if !items.is_empty() => out.push_str(&format!("{pad}{}:\n{}", yaml_quote(k), serialize_value(val, indent + 2))),
-                    _ => out.push_str(&format!("{pad}{}: {}\n", yaml_quote(k), serialize_value(val, indent + 2))),
+                    Value::Mapping(m) if !m.is_empty() => out.push_str(&format!(
+                        "{pad}{}:\n{}",
+                        yaml_quote(k),
+                        serialize_value(val, indent + 2)
+                    )),
+                    Value::Sequence(items) if !items.is_empty() => out.push_str(&format!(
+                        "{pad}{}:\n{}",
+                        yaml_quote(k),
+                        serialize_value(val, indent + 2)
+                    )),
+                    _ => out.push_str(&format!(
+                        "{pad}{}: {}\n",
+                        yaml_quote(k),
+                        serialize_value(val, indent + 2)
+                    )),
                 }
             }
             out

@@ -40,13 +40,21 @@ pub struct HeaderCheck {
     pub severity: String,
 }
 
-fn default_sev() -> String { "info".into() }
+fn default_sev() -> String {
+    "info".into()
+}
 
 pub trait Plugin: Send + Sync {
     fn id(&self) -> &str;
     fn name(&self) -> &str;
     fn enabled(&self) -> bool;
-    fn scan(&self, url: &str, status: u16, headers: &std::collections::BTreeMap<String, String>, body: &str) -> Vec<Vuln>;
+    fn scan(
+        &self,
+        url: &str,
+        status: u16,
+        headers: &std::collections::BTreeMap<String, String>,
+        body: &str,
+    ) -> Vec<Vuln>;
 }
 
 pub struct DeclarativePlugin {
@@ -54,10 +62,22 @@ pub struct DeclarativePlugin {
 }
 
 impl Plugin for DeclarativePlugin {
-    fn id(&self) -> &str { &self.config.id }
-    fn name(&self) -> &str { &self.config.name }
-    fn enabled(&self) -> bool { self.config.enabled }
-    fn scan(&self, url: &str, _status: u16, headers: &std::collections::BTreeMap<String, String>, body: &str) -> Vec<Vuln> {
+    fn id(&self) -> &str {
+        &self.config.id
+    }
+    fn name(&self) -> &str {
+        &self.config.name
+    }
+    fn enabled(&self) -> bool {
+        self.config.enabled
+    }
+    fn scan(
+        &self,
+        url: &str,
+        _status: u16,
+        headers: &std::collections::BTreeMap<String, String>,
+        body: &str,
+    ) -> Vec<Vuln> {
         let mut out = Vec::new();
         for check in &self.config.checks {
             let hit = match check.kind.as_str() {
@@ -67,7 +87,10 @@ impl Plugin for DeclarativePlugin {
                 }
                 "header-equals" => {
                     let h = check.header.as_deref().unwrap_or("").to_ascii_lowercase();
-                    headers.get(&h).map(|v| v == check.value.as_deref().unwrap_or("")).unwrap_or(false)
+                    headers
+                        .get(&h)
+                        .map(|v| v == check.value.as_deref().unwrap_or(""))
+                        .unwrap_or(false)
                 }
                 "body-contains" => {
                     let m = check.matcher.as_deref().unwrap_or("");
@@ -99,31 +122,54 @@ pub struct PluginReport {
     pub plugins: Vec<String>,
 }
 
-pub fn load_plugin_manifests(directory: &Path, global_enabled: bool) -> (Vec<DeclarativePlugin>, PluginReport) {
+pub fn load_plugin_manifests(
+    directory: &Path,
+    global_enabled: bool,
+) -> (Vec<DeclarativePlugin>, PluginReport) {
     let mut plugins = Vec::new();
     let mut report = PluginReport::default();
     if !directory.is_dir() {
         return (plugins, report);
     }
-    let Ok(entries) = std::fs::read_dir(directory) else { return (plugins, report) };
+    let Ok(entries) = std::fs::read_dir(directory) else {
+        return (plugins, report);
+    };
     for entry in entries.flatten() {
         let path = entry.path();
         let ext = path.extension().and_then(|s| s.to_str()).unwrap_or("");
-        if ext != "json" && ext != "yaml" && ext != "yml" { continue; }
-        let text = match std::fs::read_to_string(&path) { Ok(t) => t, Err(e) => { report.errors.push(format!("{}: {e}", path.display())); continue; } };
+        if ext != "json" && ext != "yaml" && ext != "yml" {
+            continue;
+        }
+        let text = match std::fs::read_to_string(&path) {
+            Ok(t) => t,
+            Err(e) => {
+                report.errors.push(format!("{}: {e}", path.display()));
+                continue;
+            }
+        };
         let cfg: Result<PluginConfig, String> = if ext == "json" {
             serde_json::from_str(&text).map_err(|e| e.to_string())
         } else {
-            deep_eye_core::yaml::from_str(&text).and_then(|v| deep_eye_core::yaml::from_value::<PluginConfig>(v)).map_err(|e| e.to_string())
+            deep_eye_core::yaml::from_str(&text)
+                .and_then(deep_eye_core::yaml::from_value::<PluginConfig>)
+                .map_err(|e| e.to_string())
         };
         match cfg {
             Ok(mut c) => {
                 if c.id.is_empty() {
-                    c.id = path.file_stem().and_then(|s| s.to_str()).unwrap_or("plugin").to_ascii_lowercase();
+                    c.id = path
+                        .file_stem()
+                        .and_then(|s| s.to_str())
+                        .unwrap_or("plugin")
+                        .to_ascii_lowercase();
                 }
-                if !global_enabled { c.enabled = false; }
+                if !global_enabled {
+                    c.enabled = false;
+                }
                 report.loaded += 1;
-                if c.enabled { report.enabled += 1; }
+                if c.enabled {
+                    report.enabled += 1;
+                }
                 report.plugins.push(c.id.clone());
                 plugins.push(DeclarativePlugin { config: c });
             }
@@ -133,7 +179,13 @@ pub fn load_plugin_manifests(directory: &Path, global_enabled: bool) -> (Vec<Dec
     (plugins, report)
 }
 
-pub fn run_plugins(plugins: &[DeclarativePlugin], url: &str, status: u16, headers: &std::collections::BTreeMap<String, String>, body: &str) -> Vec<Vuln> {
+pub fn run_plugins(
+    plugins: &[DeclarativePlugin],
+    url: &str,
+    status: u16,
+    headers: &std::collections::BTreeMap<String, String>,
+    body: &str,
+) -> Vec<Vuln> {
     let mut out = Vec::new();
     for p in plugins {
         if p.enabled() {
@@ -148,11 +200,17 @@ pub fn parse_manifest_file(path: &Path) -> Result<PluginConfig, String> {
     if path.extension().and_then(|s| s.to_str()) == Some("json") {
         serde_json::from_str(&text).map_err(|e| e.to_string())
     } else {
-        deep_eye_core::yaml::from_str(&text).and_then(|v| deep_eye_core::yaml::from_value::<PluginConfig>(v)).map_err(|e| e.to_string())
+        deep_eye_core::yaml::from_str(&text)
+            .and_then(deep_eye_core::yaml::from_value::<PluginConfig>)
+            .map_err(|e| e.to_string())
     }
 }
 
-pub async fn run_plugin_templates(http: &HttpClient, dirs: &[String], target: &str) -> (Vec<Vuln>, Vec<Template>) {
+pub async fn run_plugin_templates(
+    http: &HttpClient,
+    dirs: &[String],
+    target: &str,
+) -> (Vec<Vuln>, Vec<Template>) {
     let templates = load_templates(dirs, None, None);
     let mut out = Vec::new();
     for t in &templates {

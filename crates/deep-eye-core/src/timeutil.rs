@@ -43,7 +43,9 @@ impl Timestamp {
         let doy = (153 * mp + 2) / 5 + day - 1;
         let doe = yoe * 365 + yoe / 4 - yoe / 100 + doy;
         let days = era * 146097 + doe - 719468;
-        Some(Self { unix_secs: days * 86400 + hour * 3600 + min * 60 + sec })
+        Some(Self {
+            unix_secs: days * 86400 + hour * 3600 + min * 60 + sec,
+        })
     }
 
     pub fn to_rfc3339(&self) -> String {
@@ -70,7 +72,11 @@ impl Timestamp {
 
     pub fn duration_since(&self, earlier: Timestamp) -> Duration {
         let diff = self.unix_secs - earlier.unix_secs;
-        if diff >= 0 { Duration::from_secs(diff as u64) } else { Duration::ZERO }
+        if diff >= 0 {
+            Duration::from_secs(diff as u64)
+        } else {
+            Duration::ZERO
+        }
     }
 }
 

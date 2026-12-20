@@ -13,6 +13,7 @@ pub mod findings;
 pub mod formats;
 pub mod http;
 pub mod mobile;
+pub mod notify;
 pub mod pipeline;
 pub mod plugins;
 pub mod recon;
@@ -21,7 +22,7 @@ pub mod secrets;
 pub mod templates;
 
 pub use config::EngineConfig;
-pub use diff::{diff_scans, load_scan_json, _identity_no_sev};
+pub use diff::{_identity_no_sev, diff_scans, load_scan_json};
 pub use engine::{ScanEngine, ScanOptions, ScanResults};
 pub use findings::{Finding, Severity, Vuln};
 pub use http::{HttpClient, HttpConfig, HttpError, HttpMethod, HttpResponse};

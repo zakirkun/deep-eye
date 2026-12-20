@@ -4,6 +4,6 @@
 //! directory_bruteforce, port_scanner, subdomain_takeover, cache_poisoning,
 //! saml_attacks, openapi, ml anomaly, mobile static/plist/ssl-pin/ai-chain).
 
-pub mod web;
 pub mod infra;
 pub mod mobile;
+pub mod web;

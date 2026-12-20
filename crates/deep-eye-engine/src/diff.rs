@@ -1,39 +1,68 @@
 //! Scan diff + retest identity parity with Python `core/scan_diff.py`.
 
-use crate::findings::Vuln;
 use crate::findings::ScanResultBundle;
+use crate::findings::Vuln;
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use std::collections::BTreeMap;
 use url::Url;
 
 pub fn normalize_url(url: &str) -> String {
-    if url.is_empty() { return String::new(); }
+    if url.is_empty() {
+        return String::new();
+    }
     match Url::parse(url) {
         Ok(mut parsed) => {
             let scheme = parsed.scheme().to_ascii_lowercase();
             let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
             let path = {
                 let p = parsed.path();
-                if p.len() > 1 && p.ends_with('/') { p.trim_end_matches('/').to_string() } else { p.to_string() }
+                if p.len() > 1 && p.ends_with('/') {
+                    p.trim_end_matches('/').to_string()
+                } else {
+                    p.to_string()
+                }
             };
-            let mut pairs: Vec<(String, String)> = parsed.query_pairs().map(|(k,v)| (k.to_string(), v.to_string())).collect();
+            let mut pairs: Vec<(String, String)> = parsed
+                .query_pairs()
+                .map(|(k, v)| (k.to_string(), v.to_string()))
+                .collect();
             pairs.sort();
-            let query = pairs.into_iter().map(|(k,v)| format!("{k}={v}")).collect::<Vec<_>>().join("&");
+            let query = pairs
+                .into_iter()
+                .map(|(k, v)| format!("{k}={v}"))
+                .collect::<Vec<_>>()
+                .join("&");
             let port = parsed.port().map(|p| format!(":{p}")).unwrap_or_default();
             let _ = &mut parsed;
-            format!("{scheme}://{host}{port}{path}{}", if query.is_empty() { String::new() } else { format!("?{query}") })
+            format!(
+                "{scheme}://{host}{port}{path}{}",
+                if query.is_empty() {
+                    String::new()
+                } else {
+                    format!("?{query}")
+                }
+            )
         }
         Err(_) => url.to_string(),
     }
 }
 
 pub fn _identity(v: &Vuln) -> (String, String, String, String) {
-    (v.kind.clone(), normalize_url(&v.url), v.parameter.clone().unwrap_or_default(), v.severity.clone())
+    (
+        v.kind.clone(),
+        normalize_url(&v.url),
+        v.parameter.clone().unwrap_or_default(),
+        v.severity.clone(),
+    )
 }
 
 pub fn _identity_no_sev(v: &Vuln) -> (String, String, String) {
-    (v.kind.clone(), normalize_url(&v.url), v.parameter.clone().unwrap_or_default())
+    (
+        v.kind.clone(),
+        normalize_url(&v.url),
+        v.parameter.clone().unwrap_or_default(),
+    )
 }
 
 pub fn load_scan_json(path: &str) -> Result<Value, String> {
@@ -128,7 +157,11 @@ pub fn diff_scans(baseline: &Value, current: &Value) -> ScanDiff {
     }
 
     let meta = |value: &Value, count: usize| DiffScanMeta {
-        target: value.get("target").and_then(|v| v.as_str()).unwrap_or("unknown").to_string(),
+        target: value
+            .get("target")
+            .and_then(|v| v.as_str())
+            .unwrap_or("unknown")
+            .to_string(),
         scan_time: value
             .get("end_time")
             .or_else(|| value.get("start_time"))
@@ -173,23 +206,42 @@ pub fn fingerprint(v: &Vuln) -> String {
     use sha2::{Digest, Sha256};
     let t = v.kind.to_ascii_lowercase();
     let evidence: String = v.evidence.chars().take(120).collect();
-    let payload: String = v.payload.clone().unwrap_or_default().chars().take(80).collect();
+    let payload: String = v
+        .payload
+        .clone()
+        .unwrap_or_default()
+        .chars()
+        .take(80)
+        .collect();
     let hint = format!("{t}|{payload}|{evidence}");
-    let hint = regex::Regex::new(r"\s+").unwrap().replace_all(&hint, " ").trim().to_string();
-    let raw = format!("{}|{}|{}|{}", v.kind, normalize_url(&v.url), v.parameter.clone().unwrap_or_default(), hint);
+    let hint = regex::Regex::new(r"\s+")
+        .unwrap()
+        .replace_all(&hint, " ")
+        .trim()
+        .to_string();
+    let raw = format!(
+        "{}|{}|{}|{}",
+        v.kind,
+        normalize_url(&v.url),
+        v.parameter.clone().unwrap_or_default(),
+        hint
+    );
     let digest = Sha256::digest(raw.as_bytes());
     hex::encode(digest)[..16].to_string()
 }
 
 pub fn dedupe_findings(vulns: Vec<Vuln>, prefer_higher_severity: bool) -> Vec<Vuln> {
-    struct Entry { v: Vuln, fp: String }
     let mut best: BTreeMap<String, Vuln> = BTreeMap::new();
     let mut order: Vec<String> = Vec::new();
     for mut v in vulns {
         let fp = v.fingerprint.clone().unwrap_or_else(|| fingerprint(&v));
         v.fingerprint = Some(fp.clone());
         if let Some(prev) = best.get(&fp) {
-            let replace = if prefer_higher_severity { v.sev().rank() > prev.sev().rank() } else { true };
+            let replace = if prefer_higher_severity {
+                v.sev().rank() > prev.sev().rank()
+            } else {
+                true
+            };
             if replace {
                 best.insert(fp.clone(), v);
             }
@@ -198,7 +250,10 @@ pub fn dedupe_findings(vulns: Vec<Vuln>, prefer_higher_severity: bool) -> Vec<Vu
             best.insert(fp, v);
         }
     }
-    order.into_iter().filter_map(|fp| best.remove(&fp)).collect()
+    order
+        .into_iter()
+        .filter_map(|fp| best.remove(&fp))
+        .collect()
 }
 
 // Re-export bundle helper for callers reading JSON directly.
