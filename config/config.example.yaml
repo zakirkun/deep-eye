@@ -2,7 +2,20 @@
 # Copy this file to config.yaml and update with your settings
 
 # AI Provider Settings
+# Orvex (OpenAI-compatible): set API key via environment, never commit keys:
+#   export ORVEX_API_KEY="ovx_live_..."
+# API docs: https://orvex.id/docs (API base: https://api.orvex.id/v1)
 ai_providers:
+  orvex:
+    enabled: true
+    base_url: "https://api.orvex.id/v1"
+    api_key: "${ORVEX_API_KEY}"
+    model: "orvexa/smart-chat"
+    temperature: 0.2
+    max_tokens: 2000
+    timeout: 60
+    max_retries: 2
+    failover: []
   openai:
     enabled: true
     api_key: "sk-your-openai-api-key-here"

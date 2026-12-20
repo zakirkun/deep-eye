@@ -67,7 +67,7 @@ pub struct AiProviderConfig {
     pub temperature: f32,
     #[serde(default = "default_max_tokens")]
     pub max_tokens: u32,
-    #[serde(default = "default_timeout_secs")]
+    #[serde(default = "default_timeout_secs", alias = "timeout")]
     pub timeout_secs: u64,
     /// Maximum retry attempts after the first try (exponential backoff).
     #[serde(default = "default_max_retries")]
@@ -130,7 +130,7 @@ pub struct ScannerConfig {
     pub default_threads: u16,
     #[serde(default = "default_depth")]
     pub default_depth: u8,
-    #[serde(default = "default_timeout_secs")]
+    #[serde(default = "default_timeout_secs", alias = "timeout")]
     pub timeout_secs: u64,
     #[serde(default = "default_true")]
     pub verify_ssl: bool,
@@ -243,7 +243,7 @@ pub struct McpServerConfig {
     pub url: Option<String>,
     #[serde(default)]
     pub env: BTreeMap<String, String>,
-    #[serde(default = "default_timeout_secs")]
+    #[serde(default = "default_timeout_secs", alias = "timeout")]
     pub timeout_secs: u64,
     #[serde(default)]
     pub allowed_tools: Vec<String>,
