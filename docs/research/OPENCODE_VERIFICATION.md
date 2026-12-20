@@ -346,3 +346,13 @@ None. No test or production file was changed; nothing was committed.
 - Coverage: untested feature testers/classic modules, no live HTTP transport, no end-to-end `ScanEngine::scan` test, no non-Orvex provider transport tests, no interactive onboarding test.
 - Python xlsx paths remain skipped without `openpyxl`.
 - CI jobs (fmt/clippy/test/deny/audit/docker-kali-image) were not executed in CI here; the same local commands were run instead. The Kali Docker build was not re-run.
+
+
+### Follow-up after wiring fixes (tech lead)
+
+Opencode's parity review flagged code-not-reachable gaps (mobile, anomaly detector, auth_session,
+login_replay, notifications, OAST start, subdomain discovery, passive_mode) and discarded
+`AppConfig` fields. Follow-up commit `47966b6` wired those services into `ScanEngine::scan` and
+`ScannerConfig` (proxy/headers/cookies) into `HttpConfig`, and updated `docs/RUST_PARITY_MATRIX.md`.
+Re-verified: `cargo fmt --all -- --check` exit 0, `cargo clippy --workspace --all-targets --locked -D warnings`
+exit 0, `cargo test --workspace --locked` 96 passed / 0 failed.
