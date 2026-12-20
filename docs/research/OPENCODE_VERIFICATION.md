@@ -426,3 +426,16 @@ None. No test was clearly broken: 143/143 pass.
 - Container tool descriptors are registered twice when engine and tools are linked together.
 - The runtime catalog is not wired into the `deep-eye agent` CLI.
 - `cargo audit` not run in this pass.
+
+
+### Follow-up after verifier fixes (tech lead)
+
+Commit `da326ee` addressed the mismatches above: duplicate `container_*` registrations were
+removed from `deep-eye-engine/src/modules.rs` (single source in `deep-eye-tools`); the engine
+drift test now force-links the `deep-eye-tools` descriptors; `deep-eye agent` builds and passes
+the runtime catalog (`with_catalog`/`with_modules`); defense JSON fixtures are tracked via a
+`.gitignore` negation; `RUST_ARCHITECTURE`, `SKILLS`, `AGENTIC_CORE` and `RUST_PARITY_MATRIX`
+were corrected. Re-verified: fmt exit 0, clippy exit 0, `cargo test --workspace --locked`
+143 passed / 0 failed, `cargo deny check` all ok, `cargo audit` no vulnerabilities,
+`catalog modules` 112 descriptors with 112 unique ids, `catalog skills` 35 ready / 2 degraded
+(`soc-triage`, `threat-intel` need an unconfigured MCP server).
