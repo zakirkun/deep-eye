@@ -196,3 +196,64 @@ All required checks are green with real execution on the current commit. No test
 **Failures:** none.
 **Fixes made:** none.
 
+---
+
+## Final verification pass (P0 safety + CI + Docker Kali)
+
+- **Date:** 2026-12-20
+- **Branch:** `feat/rust-monorepo-agentic-core`
+- **HEAD commit:** `4d94e1c` (`feat(docker): add hardened Kali container runtime adapter and registry for external tools`)
+- **Tree:** clean at start; only this report edited afterwards. No commits or pushes.
+- **Toolchain:** rustc 1.100.1, cargo 1.100.1
+- **Scope:** Rust workspace only. P0 safety fixes (`9e6f28a`), serde_yaml_ng + CI migration (`0b5c24d`), Docker Kali adapter (`e52eefa`, `4d94e1c`). Python legacy, docs/research raw, `docker/` untouched.
+
+### Commands and exact results
+
+| # | Command | Exit code | Result |
+|---|---------|-----------|--------|
+| 1 | `cargo fmt --all -- --check` | 0 | Clean, no diff |
+| 2 | `cargo clippy --workspace --all-targets -- -D warnings` | 0 | Finished dev profile, zero warnings |
+| 3 | `cargo test --workspace` | 0 | 86 passed, 0 failed, 0 ignored |
+| 4 | `cargo test --workspace --locked` | 0 | 86 passed, 0 failed, 0 ignored; lockfile consistent (no mismatch) |
+
+### Test counts (`cargo test --workspace`, matches `--locked`)
+
+- deep-eye-agent: 5
+- deep-eye-ai: 5
+- deep-eye-cli binary: 0
+- deep-eye-cli integration (`tests/cli.rs`): 4
+- deep-eye-core: 39
+- deep-eye-mcp: 7
+- deep-eye-skills: 3
+- deep-eye-tools unittests: 12
+- deep-eye-tools integration (`tests/container_tests.rs`): 11
+- Doc-tests: 0 across all crates
+- **Total: 86 passed, 0 failed, 0 ignored.**
+
+### Requested coverage inspection (all present and passing)
+
+- **Scope URL extraction / redirect:** `deep-eye-tools/src/schema.rs` tests cover URLs in any key, arrays, nested objects, embedded query strings, malformed URL-bearing values failing closed (`extracts_urls_from_any_key_arrays_and_embedded`, `url_bearing_key_with_non_url_value_is_still_extracted`). `deep-eye-tools/src/lib.rs` covers scope checks across keys/arrays/embedded, non-http scheme rejection, and redirects: metadata endpoint redirect denied and not followed (hit count 1), in-scope redirect followed (hit count 2).
+- **MCP deny-by-default / env_clear:** `deep-eye-mcp/src/lib.rs` `permissions_deny_by_default_and_star_is_explicit`, `stdio_lifecycle_tools_and_permissions`, `stdio_child_env_is_cleared_except_configured` (parent sentinel absent, explicit env present), plus timeout/exit tests.
+- **Redaction before memory / prompt / provider:** agent `secrets_redacted_and_untrusted_output_delimited` asserts canary/newline/ANSI removed from memory observations and later LLM prompt, with `<untrusted_tool_output>` delimiters; AI `request_messages_are_redacted_before_transport` asserts outbound request content redacted before mock transport; `does_not_retry_non_retryable_and_redacts` covers error redaction. Core redact tests cover bare keys, assignments, registered short secrets, `ovx_` keys.
+- **Container adapter:** `crates/deep-eye-tools/tests/container_tests.rs` covers hardened argv (`--rm`, cap-drop ALL, no-new-privileges, uid 10001, pids/mem/cpu limits, read-only, no mounts/docker.sock/host env/host network; target one element), scope-before-spawn with fake docker recording (out-of-scope and whitespace target never create record), dangerous args rejected (`--privileged`, `--cap-add`, `-v`, `--mount`, `--network=host`, host runtime network), timeout kills child, output cap + truncation flag, secret redaction and ANSI/control stripping, non-zero exit, argv element preservation (no shell metachar interpretation), curated unique registry, unknown tool rejected.
+- **serde_yaml_ng config / skills:** core config tests exercise `load_from_str`, env expansion/defaults, placeholder/missing-key rejection, URL normalization, scope validation, onboarding config, secret-free serialization via `serde_yaml_ng`; skills tests parse YAML frontmatter, skip invalid skills with warnings, missing dir warns, discover repo `.agents/skills`. CI `rust-ci.yml` runs fmt, clippy `--locked`, test `--locked`, cargo-deny, cargo-audit; `Cargo.lock` tracked and contains `serde_yaml_ng`.
+- **Failures/regressions:** none.
+- **Fixes made:** none; no test-only changes needed.
+
+### Residual gaps
+
+- MCP env test mutates process env (`set_var`/`remove_var`) rather than isolating; fine as-is but not parallel-safe if more env-mutating tests are added.
+- Container tests rely on fake `docker` shell script under `/bin/sh` (Unix-only); no real Docker/Kali image execution, `docker build`/smoke script, or seccomp profile test in `cargo test`.
+- CI cargo-audit/cargo-deny results not executed locally in this pass (workflow only inspected); clippy/test run without `--locked` for command 2 as requested, and with `--locked` for tests.
+- Pre-existing coverage gaps from earlier sections remain (live HTTP transport, non-Orvex providers, interactive onboarding, MCP framing/concurrency, tech/CVE exact-version and edge cases).
+
+
+
+### Post-verification note (tech lead)
+
+During the verification pass, `crates/deep-eye-tools/src/container.rs` was briefly rewritten in
+the working tree (breaking `container_tests.rs` exports). That rewrite was reverted to the
+committed `4d94e1c` implementation; no source/test changes remain from that pass other than this
+report. Re-verified after revert:
+`cargo fmt --all -- --check` (exit 0), `cargo clippy --workspace --all-targets --locked -- -D warnings`
+(exit 0), `cargo test --workspace --locked` (86 passed, 0 failed).
