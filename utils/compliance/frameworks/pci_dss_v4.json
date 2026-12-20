@@ -1,0 +1,122 @@
+{
+  "framework": "PCI-DSS",
+  "version": "4.0",
+  "controls": {
+    "6.2.4": {
+      "title": "Prevent common attacks on bespoke software",
+      "category": "Secure software development"
+    },
+    "6.3.2": {
+      "title": "Inventory bespoke software components",
+      "category": "Security vulnerabilities"
+    },
+    "8.3.6": {
+      "title": "Strong authentication factors",
+      "category": "Authentication"
+    },
+    "4.2.1": {
+      "title": "Strong cryptography during transmission",
+      "category": "Cryptography"
+    },
+    "10.2.1": {
+      "title": "Audit logs protect against tampering",
+      "category": "Logging"
+    },
+    "1.3.1": {
+      "title": "Restrict inbound traffic to CDE",
+      "category": "Network security"
+    }
+  },
+  "vuln_mappings": {
+    "SQL Injection": [
+      "6.2.4"
+    ],
+    "XSS": [
+      "6.2.4"
+    ],
+    "Cross-Site Scripting (XSS)": [
+      "6.2.4"
+    ],
+    "Command Injection": [
+      "6.2.4"
+    ],
+    "SSRF": [
+      "6.2.4"
+    ],
+    "XXE": [
+      "6.2.4"
+    ],
+    "Path Traversal": [
+      "6.2.4"
+    ],
+    "LFI": [
+      "6.2.4"
+    ],
+    "RFI": [
+      "6.2.4"
+    ],
+    "CSRF": [
+      "6.2.4"
+    ],
+    "SSTI": [
+      "6.2.4"
+    ],
+    "LDAP Injection": [
+      "6.2.4"
+    ],
+    "CRLF Injection": [
+      "6.2.4"
+    ],
+    "NoSQL Injection": [
+      "6.2.4"
+    ],
+    "Insecure Deserialization": [
+      "6.2.4"
+    ],
+    "Authentication Bypass": [
+      "8.3.6"
+    ],
+    "Broken Authentication": [
+      "8.3.6"
+    ],
+    "JWT Vulnerability": [
+      "8.3.6"
+    ],
+    "JWT alg=none": [
+      "8.3.6"
+    ],
+    "JWT Weak Algorithm": [
+      "8.3.6"
+    ],
+    "Sensitive Data Exposure": [
+      "4.2.1"
+    ],
+    "Information Disclosure": [
+      "10.2.1"
+    ],
+    "Open Redirect": [
+      "6.2.4"
+    ],
+    "CORS Misconfiguration": [
+      "6.2.4"
+    ],
+    "Security Misconfiguration": [
+      "6.2.4"
+    ],
+    "Host Header Injection": [
+      "6.2.4"
+    ],
+    "HTTP Smuggling": [
+      "6.2.4"
+    ],
+    "Open Port": [
+      "1.3.1"
+    ],
+    "Supply Chain JS": [
+      "6.3.2"
+    ],
+    "Outdated Third-Party JavaScript": [
+      "6.3.2"
+    ]
+  }
+}
