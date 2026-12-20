@@ -13,6 +13,7 @@ thiserror.workspace = true
 url.workspace = true
 regex.workspace = true
 rusqlite.workspace = true
+inventory.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

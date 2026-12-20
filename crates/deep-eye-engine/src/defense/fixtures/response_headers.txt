@@ -1,0 +1,6 @@
+HTTP/1.1 200 OK
+Server: nginx/1.18.0
+X-Powered-By: PHP/7.4.3
+Content-Type: text/html
+Access-Control-Allow-Origin: *
+Set-Cookie: session=abc123; Path=/

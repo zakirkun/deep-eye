@@ -3,6 +3,7 @@
 pub mod config;
 pub mod cpe;
 pub mod memory;
+pub mod module_registry;
 pub mod redact;
 pub mod scope;
 pub mod tech;
@@ -21,7 +22,10 @@ pub use config::{
     AiProviderConfig, AppConfig, ConfigError, OnboardingConfig, ProviderKind, ReportingConfig,
     SafetyConfig, ScannerConfig,
 };
+#[doc(hidden)]
+pub use inventory;
 pub use memory::{MemoryStore, SqliteMemory};
+pub use module_registry::{ModuleCapability, ModuleDescriptor, ModuleKind, ModuleRegistry};
 pub use redact::{redact_secrets, SecretRedactor};
 pub use scope::{Decision, ScopePolicy};
 pub use timeutil::Timestamp;

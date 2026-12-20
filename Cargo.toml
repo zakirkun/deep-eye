@@ -35,5 +35,6 @@ sha2 = "0.10"
 hex = "0.4"
 tempfile = "3"
 rusqlite = { version = "0.44", features = ["bundled"] }
+inventory = "0.3"
 clap = { version = "4", features = ["derive"] }
 dialoguer = "0.11"

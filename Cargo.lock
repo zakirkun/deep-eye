@@ -310,6 +310,7 @@ dependencies = [
 name = "deep-eye-core"
 version = "0.1.0"
 dependencies = [
+ "inventory",
  "regex",
  "rusqlite",
  "saphyr-parser",
@@ -793,6 +794,15 @@ checksum = "cb68373c0d6620ef8105e855e7745e18b0d00d3bdb07fb532e434244cdb9a714"
 dependencies = [
  "icu_normalizer",
  "icu_properties",
+]
+
+[[package]]
+name = "inventory"
+version = "0.3.27"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "5e1441be27a32db5bbd5cc938e6f105fb6b3b89a00b89640c85faed43d1287fe"
+dependencies = [
+ "rustversion",
 ]
 
 [[package]]
