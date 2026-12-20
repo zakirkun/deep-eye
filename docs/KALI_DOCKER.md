@@ -7,21 +7,20 @@ array, never a shell string.
 
 ## Configuration
 
-`ContainerRunnerConfig`:
+`ContainerRuntime`:
 
 | Field | Default | Notes |
 |---|---|---|
 | `docker_bin` | `docker` | Overridable with `DEEP_EYE_DOCKER_BIN` |
 | `image` | `deep-eye/kali-tools:latest` | Tool image |
-| `memory_mb` | `512` | `--memory 512m` |
+| `memory` | `512m` | `--memory 512m` |
 | `cpus` | `1.0` | `--cpus 1.0` |
 | `pids_limit` | `128` | `--pids-limit 128` |
-| `timeout` | `60s` | Child is killed on expiry |
-| `network` | `None` | Only `none` or `bridge`; `host` is rejected |
-| `scope` | default | `deep_eye_core::scope::ScopePolicy`, checked before spawn |
-| `max_output_bytes` | `256 KiB` | stdout/stderr are capped |
-| `env_allowlist` / `env` | empty | Only allowlisted keys reach `--env` |
-| `mount_allowlist` | empty | Host paths allowed for `-v`/`--mount` |
+| `network` | `bridge` | Only `none` or `bridge`; `host` is rejected |
+| `user` | `10001:10001` | Non-root container user |
+| `output_cap` | `256 KiB` | stdout/stderr are capped per stream |
+| `env` | empty | Explicit env allowlist passed via `-e KEY=VALUE` |
+| `volumes` | none | No host mounts are exposed by the adapter |
 
 ## Docker invocation shape
 
@@ -29,8 +28,10 @@ array, never a shell string.
 docker run --rm --network <none|bridge> --cap-drop ALL \
   --security-opt no-new-privileges:true --pids-limit 128 \
   --memory 512m --cpus 1.0 --read-only \
-  --tmpfs /tmp:size=64m,noexec,nosuid,nodev --user 10001:10001 \
-  [--env K=V ...] deep-eye/kali-tools:latest <tool> ...args
+  --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+  --tmpfs /home/tooluser:rw,noexec,nosuid,nodev,size=32m,mode=1777,uid=10001,gid=10001 \
+  --tmpfs /home/tooluser/.config:rw,noexec,nosuid,nodev,size=16m,mode=1777,uid=10001,gid=10001 \
+  --user 10001:10001 [-e K=V ...] deep-eye/kali-tools:latest <tool> ...args
 ```
 
 The parent environment is **not** inherited: `env_clear()` runs first and only
@@ -38,29 +39,39 @@ explicit `--env` entries are passed.
 
 ## Rejected arguments
 
-`build_docker_args` returns `ContainerError::InvalidArg` for:
+`validate_arg`/`validate_network` reject arguments before spawn:
 
 - `--network=host` (or any `--network` override)
 - `--cap-add`, `--privileged`, `--pid`, `--ipc`, `--device`, `--entrypoint`
-- `-v` / `--volume` / `--mount` whose host path is outside `mount_allowlist`
-- any mount or argument referencing `docker.sock`
+- `-v` / `--volume` / `--mount`, `--device`, `--pid`, `--ipc`, `--uts`, `--userns`, `--security-opt`
+- any argument referencing `docker.sock`
 
 ## Scope
 
-`ContainerToolInvocation.targets` are validated with `ScopePolicy` **before**
-docker is spawned. Out-of-scope or invalid targets return
-`ContainerError::DeniedScope` and no process is started (fail closed).
+`ContainerRuntime::run` / `ContainerTool` validate `target` with `ScopePolicy`
+**before** docker is spawned. Out-of-scope or malformed targets return
+`ToolError::Denied { .. }` and no process is started (fail closed). `ContainerRuntime::run`
+also succeeds with `--network none` for offline tools; `host` is rejected.
 
 ## Errors
 
-`ContainerError`: `DockerUnavailable`, `DeniedScope`, `InvalidArg`, `Timeout`,
-`NonZero { code, stderr }`, `Io`.
+Errors are structured `ToolError` variants (`UnknownTool`, `InvalidArgs`, `Denied`,
+`Execution`) plus `ContainerOutput` flags (`timed_out`, `truncated`, `status`,
+`stdout`, `stderr`). Missing docker binary yields a structured execution error;
+there is no fallback to host binaries.
 
 ## Tool catalog
 
-`curated_tools()` returns `KaliTool` metadata (binary, purpose, license,
-`P0`/`P1` priority, `requires_network`, `default_safe_args`, `version_args`,
-`container_backed: true`, `runtime: "docker-kali"`) for: nmap, httpx, nuclei,
-subfinder, naabu, nikto, ffuf, gobuster, sqlmap, whatweb, wafw00f, testssl.sh,
-curl, jq, dig, openssl. `version_args("<tool>")` returns the per-tool version
-flag list.
+`TOOL_REGISTRY` / `metadata(name)` expose `ToolMetadata` for: nmap, httpx, nuclei,
+subfinder, naabu, ffuf, gobuster, nikto, sqlmap, whatweb, wafw00f, testssl, dig,
+curl, jq, openssl. `tool_spec()` marks each as `runtime: "docker-kali"`,
+`container_backed: true`; `version_args(name)` returns per-tool smoke args.
+
+## Build and smoke test (local, verified)
+
+- Image built from `kalilinux/kali-rolling` with curated packages (~938 MB
+  uncompressed); `scripts/build-kali-tools.sh` runs build + offline version smoke.
+- Smoke verified with `--network none`, `--cap-drop ALL`, `no-new-privileges`,
+  `--read-only`, non-root uid 10001: nmap, ffuf, whatweb, sqlmap, wafw00f, dig,
+  jq, openssl, httpx, nuclei, subfinder, naabu print version/help.
+- No target scans were run; no pentest binaries are installed on the host.
