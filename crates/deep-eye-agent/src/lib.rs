@@ -1,0 +1,576 @@
+//! Agentic loop: goal -> plan -> tool selection -> execution -> observation -> memory -> report.
+
+use deep_eye_ai::{ChatMessage, ChatRequest, LlmProvider};
+use deep_eye_core::memory::{Finding, MemoryStore, TaskState};
+use deep_eye_skills::SkillLoader;
+use deep_eye_tools::{tool_specs_json, ToolCall, ToolOutput, ToolRegistry};
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::sync::Arc;
+
+#[derive(Debug, thiserror::Error)]
+pub enum AgentError {
+    #[error("LLM error: {0}")]
+    Llm(String),
+    #[error("agent error: {0}")]
+    Other(String),
+}
+
+#[derive(Debug, Clone)]
+pub struct AgentOptions {
+    pub session_id: String,
+    pub goal: String,
+    pub max_steps: u32,
+    pub model: String,
+}
+
+impl Default for AgentOptions {
+    fn default() -> Self {
+        Self {
+            session_id: uuid::Uuid::new_v4().to_string(),
+            goal: String::new(),
+            max_steps: 6,
+            model: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentStepLog {
+    pub step: u32,
+    pub thought: String,
+    pub tool: Option<String>,
+    pub allowed: bool,
+    pub observation: String,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AgentReport {
+    pub session_id: String,
+    pub goal: String,
+    pub status: String,
+    pub steps: Vec<AgentStepLog>,
+    pub findings: Vec<Finding>,
+    pub summary: String,
+}
+
+/// What the LLM is asked to return each turn.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(tag = "action", rename_all = "snake_case")]
+enum LlmDecision {
+    Tool {
+        #[serde(default)]
+        thought: String,
+        tool: String,
+        #[serde(default)]
+        arguments: Value,
+    },
+    Report {
+        #[serde(default)]
+        thought: String,
+        summary: String,
+    },
+    Plan {
+        #[serde(default)]
+        thought: String,
+        plan: Vec<String>,
+    },
+}
+
+pub struct Agent {
+    pub llm: Arc<dyn LlmProvider>,
+    pub tools: Arc<ToolRegistry>,
+    pub memory: Arc<dyn MemoryStore>,
+    pub skills: Option<Arc<SkillLoader>>,
+    pub system_prompt: String,
+}
+
+impl Agent {
+    pub fn new(
+        llm: Arc<dyn LlmProvider>,
+        tools: Arc<ToolRegistry>,
+        memory: Arc<dyn MemoryStore>,
+        skills: Option<Arc<SkillLoader>>,
+    ) -> Self {
+        Self {
+            llm,
+            tools,
+            memory,
+            skills,
+            system_prompt: Self::default_system_prompt(),
+        }
+    }
+
+    pub fn default_system_prompt() -> String {
+        [
+            "You are Deep Eye, an authorized security testing agent.",
+            "Only operate on in-scope targets from the provided scope policy.",
+            "Never fabricate tool results. Use only the tools listed.",
+            "Respond with ONE JSON object per turn:",
+            r#"{"action":"tool","thought":"...","tool":"<name>","arguments":{...}}"#,
+            r#"or {"action":"plan","thought":"...","plan":["..."]}"#,
+            r#"or {"action":"report","thought":"...","summary":"..."}."#,
+        ]
+        .join("\n")
+    }
+
+    fn build_prompt(
+        &self,
+        opts: &AgentOptions,
+        plan: &[String],
+        history: &[AgentStepLog],
+    ) -> String {
+        let mut prompt = String::new();
+        prompt.push_str(&format!("Goal: {}\n\n", opts.goal));
+        if let Some(skills) = &self.skills {
+            prompt.push_str(&skills.available_block());
+            prompt.push_str("\n\n");
+        }
+        prompt.push_str("Available tools (JSON schema):\n");
+        prompt.push_str(&tool_specs_json(&self.tools.specs()));
+        prompt.push_str("\n\n");
+        if !plan.is_empty() {
+            prompt.push_str(&format!("Current plan: {}\n\n", plan.join(" -> ")));
+        }
+        if !history.is_empty() {
+            prompt.push_str("Observations so far:\n");
+            for step in history {
+                prompt.push_str(&format!(
+                    "- step {}: tool={:?} allowed={} result={}\n",
+                    step.step, step.tool, step.allowed, step.observation
+                ));
+            }
+            prompt.push('\n');
+        }
+        prompt.push_str("Choose the next action as JSON only.");
+        prompt
+    }
+
+    /// Multi-round tool loop using plain JSON decisions.
+    /// `goal` -> plan (first turn) -> tool -> observation -> memory -> report.
+    pub async fn run(&self, opts: AgentOptions) -> Result<AgentReport, AgentError> {
+        if opts.goal.trim().is_empty() {
+            return Err(AgentError::Other("goal must not be empty".into()));
+        }
+        let now = chrono::Utc::now();
+        let mut task = TaskState {
+            session_id: opts.session_id.clone(),
+            goal: opts.goal.clone(),
+            status: "running".into(),
+            step: 0,
+            plan: Vec::new(),
+            updated_at: now,
+        };
+        self.memory.save_task(&task).map_err(mem_err)?;
+
+        let mut history: Vec<AgentStepLog> = Vec::new();
+        let mut all_findings: Vec<Finding> = Vec::new();
+        let mut summary = String::new();
+        let max_steps = opts.max_steps.max(1);
+
+        for step in 1..=max_steps {
+            task.step = step;
+            task.updated_at = chrono::Utc::now();
+            self.memory.save_task(&task).map_err(mem_err)?;
+
+            let prompt = self.build_prompt(&opts, &task.plan, &history);
+            let messages = vec![
+                ChatMessage::system(self.system_prompt.clone()),
+                ChatMessage::user(prompt),
+            ];
+            let resp = self
+                .llm
+                .complete(ChatRequest {
+                    model: opts.model.clone(),
+                    messages,
+                    temperature: Some(0.0),
+                    max_tokens: Some(800),
+                })
+                .await
+                .map_err(|e| AgentError::Llm(e.to_string()))?;
+
+            let decision: LlmDecision = parse_decision(&resp.content).map_err(|e| {
+                AgentError::Llm(format!(
+                    "model did not return valid JSON decision: {e}; raw={}",
+                    truncate(&resp.content, 200)
+                ))
+            })?;
+
+            match decision {
+                LlmDecision::Plan { thought, plan } => {
+                    task.plan = plan;
+                    let log = AgentStepLog {
+                        step,
+                        thought,
+                        tool: None,
+                        allowed: true,
+                        observation: format!("plan set ({} steps)", task.plan.len()),
+                    };
+                    self.memory
+                        .append_observation(&opts.session_id, &log.observation)
+                        .map_err(mem_err)?;
+                    history.push(log);
+                    self.memory.save_task(&task).map_err(mem_err)?;
+                }
+                LlmDecision::Tool {
+                    thought,
+                    tool,
+                    arguments,
+                } => {
+                    let call = ToolCall {
+                        name: tool.clone(),
+                        arguments,
+                    };
+                    let (allowed, obs) = match self.tools.call(&opts.session_id, call).await {
+                        Ok(out) => {
+                            self.record_output(&opts.session_id, &tool, &out, &mut all_findings)?;
+                            (true, out.summary)
+                        }
+                        Err(e) => {
+                            let msg = e.to_string();
+                            let allowed = !matches!(e, deep_eye_tools::ToolError::Denied { .. });
+                            (allowed, msg)
+                        }
+                    };
+                    self.memory
+                        .append_observation(&opts.session_id, &format!("[{tool}] {obs}"))
+                        .map_err(mem_err)?;
+                    history.push(AgentStepLog {
+                        step,
+                        thought,
+                        tool: Some(tool),
+                        allowed,
+                        observation: obs,
+                    });
+                }
+                LlmDecision::Report {
+                    thought,
+                    summary: s,
+                } => {
+                    summary = s;
+                    let log = AgentStepLog {
+                        step,
+                        thought,
+                        tool: None,
+                        allowed: true,
+                        observation: "report produced".into(),
+                    };
+                    history.push(log);
+                    break;
+                }
+            }
+        }
+
+        if summary.is_empty() {
+            summary = format!(
+                "Max steps reached without explicit report. Observations: {}",
+                history.len()
+            );
+            task.status = "max_steps".into();
+        } else {
+            task.status = "completed".into();
+        }
+        if !all_findings.is_empty() {
+            let findings_text = all_findings
+                .iter()
+                .map(|f| format!("- [{}] {} at {}: {}", f.severity, f.kind, f.url, f.evidence))
+                .collect::<Vec<_>>()
+                .join("\n");
+            summary.push_str("\nFindings:\n");
+            summary.push_str(&findings_text);
+        }
+        self.memory
+            .save_summary(&opts.session_id, &opts.goal, &summary)
+            .map_err(mem_err)?;
+        task.updated_at = chrono::Utc::now();
+        self.memory.save_task(&task).map_err(mem_err)?;
+
+        Ok(AgentReport {
+            session_id: opts.session_id,
+            goal: opts.goal,
+            status: task.status,
+            steps: history,
+            findings: all_findings,
+            summary,
+        })
+    }
+
+    fn record_output(
+        &self,
+        session_id: &str,
+        _tool: &str,
+        out: &ToolOutput,
+        all: &mut Vec<Finding>,
+    ) -> Result<(), AgentError> {
+        for f in &out.findings {
+            self.memory
+                .add_finding(session_id, f)
+                .map_err(|e| AgentError::Other(e.to_string()))?;
+            all.push(f.clone());
+        }
+        self.memory
+            .append_observation(session_id, &out.summary)
+            .map_err(|e| AgentError::Other(e.to_string()))?;
+        Ok(())
+    }
+}
+
+fn mem_err(e: impl std::fmt::Display) -> AgentError {
+    AgentError::Other(format!("memory error: {e}"))
+}
+
+fn truncate(s: &str, n: usize) -> String {
+    s.chars().take(n).collect()
+}
+
+/// Parse a decision from either raw JSON or a fenced JSON block.
+fn parse_decision(raw: &str) -> Result<LlmDecision, String> {
+    let trimmed = raw.trim();
+    let candidate = if trimmed.starts_with('{') {
+        trimmed.to_string()
+    } else if let Some(start) = trimmed.find('{') {
+        if let Some(end) = trimmed.rfind('}') {
+            trimmed[start..=end].to_string()
+        } else {
+            trimmed.to_string()
+        }
+    } else {
+        trimmed.to_string()
+    };
+    let value: Value = serde_json::from_str(&candidate).map_err(|e| e.to_string())?;
+    let action = value
+        .get("action")
+        .and_then(|v| v.as_str())
+        .ok_or_else(|| "missing 'action' field".to_string())?;
+    match action {
+        "tool" => Ok(LlmDecision::Tool {
+            thought: value
+                .get("thought")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            tool: value
+                .get("tool")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| "missing 'tool' field".to_string())?
+                .to_string(),
+            arguments: value
+                .get("arguments")
+                .cloned()
+                .unwrap_or_else(|| serde_json::json!({})),
+        }),
+        "report" => Ok(LlmDecision::Report {
+            thought: value
+                .get("thought")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            summary: value
+                .get("summary")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+        }),
+        "plan" => Ok(LlmDecision::Plan {
+            thought: value
+                .get("thought")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            plan: value
+                .get("plan")
+                .and_then(|v| v.as_array())
+                .map(|arr| {
+                    arr.iter()
+                        .filter_map(|x| x.as_str().map(String::from))
+                        .collect()
+                })
+                .unwrap_or_default(),
+        }),
+        other => Err(format!("unknown action '{other}'")),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use async_trait::async_trait;
+    use deep_eye_ai::{ChatResponse, ProviderError};
+    use deep_eye_core::memory::InMemoryStore;
+    use deep_eye_core::scope::ScopeConfig;
+    use deep_eye_core::scope::ScopePolicy;
+    use deep_eye_tools::{AllowListPolicy, AuditLog, HttpGetTool, ScopeToolPolicy, ToolPolicy};
+    use std::sync::Mutex;
+
+    struct ScriptedLlm {
+        responses: Mutex<Vec<String>>,
+        seen_prompts: Mutex<Vec<String>>,
+    }
+
+    #[async_trait]
+    impl LlmProvider for ScriptedLlm {
+        fn name(&self) -> &str {
+            "scripted"
+        }
+        async fn complete(&self, req: ChatRequest) -> Result<ChatResponse, ProviderError> {
+            self.seen_prompts.lock().unwrap().push(
+                req.messages
+                    .iter()
+                    .map(|m| m.content.clone())
+                    .collect::<Vec<_>>()
+                    .join("\n"),
+            );
+            let mut q = self.responses.lock().unwrap();
+            if q.is_empty() {
+                return Err(ProviderError {
+                    provider: "scripted".into(),
+                    status: None,
+                    code: Some("script_exhausted".into()),
+                    error_type: None,
+                    message: "no scripted response left".into(),
+                    request_id: None,
+                    retryable: false,
+                });
+            }
+            Ok(ChatResponse {
+                content: q.remove(0),
+                request_id: None,
+                model: None,
+            })
+        }
+    }
+
+    fn scope_policy() -> ScopePolicy {
+        ScopePolicy::from_config(&ScopeConfig {
+            enabled: true,
+            allowed_hosts: vec!["target.example".into()],
+            allowed_ports: vec![443],
+            ..Default::default()
+        })
+        .unwrap()
+    }
+
+    fn registry(scope: ScopePolicy) -> Arc<ToolRegistry> {
+        let policy: Arc<dyn ToolPolicy> = Arc::new(ScopeToolPolicy::new(scope));
+        let mut reg = ToolRegistry::new(policy, Arc::new(AuditLog::new(None)), Default::default());
+        reg.register(Arc::new(HttpGetTool::new(true)));
+        reg.register(Arc::new(
+            deep_eye_tools::ScopeCheckTool::new(scope_policy()),
+        ));
+        Arc::new(reg)
+    }
+
+    #[tokio::test]
+    async fn agent_plan_tool_report_updates_memory() {
+        let llm = Arc::new(ScriptedLlm {
+            responses: Mutex::new(vec![
+                r#"{"action":"plan","thought":"plan it","plan":["check scope","fetch","report"]}"#.into(),
+                r#"{"action":"tool","thought":"check","tool":"http_get","arguments":{"url":"https://target.example/api"}}"#.into(),
+                r#"{"action":"tool","thought":"out of scope","tool":"http_get","arguments":{"url":"https://evil.example/"}}"#.into(),
+                r#"{"action":"report","thought":"done","summary":"Checked target."}"#.into(),
+            ]),
+            seen_prompts: Mutex::new(Vec::new()),
+        });
+        let memory: Arc<dyn MemoryStore> = Arc::new(InMemoryStore::new());
+        let agent = Agent::new(llm.clone(), registry(scope_policy()), memory.clone(), None);
+        let report = agent
+            .run(AgentOptions {
+                session_id: "test-session".into(),
+                goal: "check target".into(),
+                max_steps: 6,
+                model: "m".into(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(report.status, "completed");
+        assert_eq!(report.steps.len(), 4);
+        assert!(report.steps[1].allowed);
+        assert!(report.steps[1].observation.contains("dry-run"));
+        assert!(!report.steps[2].allowed);
+        assert!(report.steps[2].observation.contains("scope policy"));
+
+        let task = memory.load_task("test-session").unwrap().unwrap();
+        assert_eq!(task.status, "completed");
+        assert_eq!(task.plan.len(), 3);
+        assert_eq!(task.step, 4);
+        let obs = memory.list_observations("test-session").unwrap();
+        assert!(obs.len() >= 3);
+        let summary = memory.load_summary("test-session").unwrap().unwrap();
+        assert!(summary.contains("Checked target."));
+        // Prompt includes available tools and earlier observations.
+        let prompts = llm.seen_prompts.lock().unwrap();
+        assert!(prompts[1].contains("http_get"));
+        assert!(prompts[2].contains("dry-run"));
+    }
+
+    #[tokio::test]
+    async fn agent_rejects_invalid_llm_output() {
+        let llm = Arc::new(ScriptedLlm {
+            responses: Mutex::new(vec!["not json at all".into()]),
+            seen_prompts: Mutex::new(Vec::new()),
+        });
+        let memory: Arc<dyn MemoryStore> = Arc::new(InMemoryStore::new());
+        let agent = Agent::new(llm, registry(scope_policy()), memory, None);
+        let err = agent
+            .run(AgentOptions {
+                session_id: "s".into(),
+                goal: "g".into(),
+                max_steps: 1,
+                model: "m".into(),
+            })
+            .await
+            .unwrap_err();
+        assert!(matches!(err, AgentError::Llm(_)));
+    }
+
+    #[tokio::test]
+    async fn agent_max_steps_terminates() {
+        let llm = Arc::new(ScriptedLlm {
+            responses: Mutex::new(vec![
+                r#"{"action":"plan","plan":["a"]}"#.into(),
+                r#"{"action":"plan","plan":["b"]}"#.into(),
+            ]),
+            seen_prompts: Mutex::new(Vec::new()),
+        });
+        let memory: Arc<dyn MemoryStore> = Arc::new(InMemoryStore::new());
+        let agent = Agent::new(llm, registry(scope_policy()), memory, None);
+        let report = agent
+            .run(AgentOptions {
+                session_id: "s2".into(),
+                goal: "g".into(),
+                max_steps: 2,
+                model: "m".into(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(report.status, "max_steps");
+    }
+
+    #[tokio::test]
+    async fn allowlist_policy_blocks_unlisted_tool_in_agent_loop() {
+        let llm = Arc::new(ScriptedLlm {
+            responses: Mutex::new(vec![
+                r#"{"action":"tool","tool":"http_get","arguments":{"url":"https://target.example/"}}"#.into(),
+                r#"{"action":"report","summary":"done"}"#.into(),
+            ]),
+            seen_prompts: Mutex::new(Vec::new()),
+        });
+        let policy: Arc<dyn ToolPolicy> =
+            Arc::new(AllowListPolicy::new(vec!["scope_check".into()], None));
+        let mut reg = ToolRegistry::new(policy, Arc::new(AuditLog::new(None)), Default::default());
+        reg.register(Arc::new(HttpGetTool::new(true)));
+        let memory: Arc<dyn MemoryStore> = Arc::new(InMemoryStore::new());
+        let agent = Agent::new(llm, Arc::new(reg), memory, None);
+        let report = agent
+            .run(AgentOptions {
+                session_id: "s3".into(),
+                goal: "g".into(),
+                max_steps: 2,
+                model: "m".into(),
+            })
+            .await
+            .unwrap();
+        assert!(!report.steps[0].allowed);
+        assert!(report.steps[0].observation.contains("allowlist"));
+    }
+}

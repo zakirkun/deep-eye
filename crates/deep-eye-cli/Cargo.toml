@@ -1,0 +1,31 @@
+[package]
+name = "deep-eye-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "deep-eye"
+path = "src/main.rs"
+
+[dependencies]
+deep-eye-core = { path = "../deep-eye-core" }
+deep-eye-agent = { path = "../deep-eye-agent" }
+deep-eye-ai = { path = "../deep-eye-ai" }
+deep-eye-tools = { path = "../deep-eye-tools" }
+deep-eye-mcp = { path = "../deep-eye-mcp" }
+deep-eye-skills = { path = "../deep-eye-skills" }
+serde.workspace = true
+serde_json.workspace = true
+serde_yaml.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+dialoguer.workspace = true
+tokio.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
