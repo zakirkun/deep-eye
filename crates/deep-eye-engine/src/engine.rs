@@ -227,7 +227,7 @@ impl ScanEngine {
     }
 
     pub async fn scan(&self, opts: ScanOptions) -> ScanResultBundle {
-        let start = chrono::Utc::now();
+        let start = deep_eye_core::timeutil::Timestamp::now();
         let mut bundle = ScanResultBundle { target: self.target_url.clone(), start_time: Some(start.to_rfc3339()), ..Default::default() };
 
         let mut scope_cfg: ScopeConfig = self.scope.as_ref().map(|_| ScopeConfig::default()).unwrap_or_default();
@@ -351,8 +351,8 @@ impl ScanEngine {
         }
         bundle.vulnerabilities = findings;
         bundle.severity_summary = bundle.severity_summary();
-        bundle.end_time = Some(chrono::Utc::now().to_rfc3339());
-        bundle.duration = bundle.start_time.as_ref().and_then(|s| chrono::DateTime::parse_from_rfc3339(s).ok()).map(|s| format!("{}s", (chrono::Utc::now() - s.with_timezone(&chrono::Utc)).num_seconds()));
+        bundle.end_time = Some(deep_eye_core::timeutil::Timestamp::now().to_rfc3339());
+        bundle.duration = bundle.start_time.as_ref().and_then(|s| deep_eye_core::timeutil::Timestamp::parse_rfc3339(s)).map(|s| format!("{}s", deep_eye_core::timeutil::Timestamp::now().duration_since(s).as_secs()));
         bundle.config = Some(serde_json::json!({"threads": 5, "scan_mode": if opts.full_scan {"full"} else if opts.quick_scan {"quick"} else {"standard"}}));
         bundle
     }

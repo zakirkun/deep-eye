@@ -176,7 +176,7 @@ impl Agent {
         if opts.goal.trim().is_empty() {
             return Err(AgentError::Other("goal must not be empty".into()));
         }
-        let now = chrono::Utc::now();
+        let now = deep_eye_core::timeutil::Timestamp::now();
         let mut task = TaskState {
             session_id: opts.session_id.clone(),
             goal: opts.goal.clone(),
@@ -194,7 +194,7 @@ impl Agent {
 
         for step in 1..=max_steps {
             task.step = step;
-            task.updated_at = chrono::Utc::now();
+            task.updated_at = deep_eye_core::timeutil::Timestamp::now();
             self.memory.save_task(&task).map_err(mem_err)?;
 
             let prompt = self.build_prompt(&opts, &task.plan, &history);
@@ -309,7 +309,7 @@ impl Agent {
         self.memory
             .save_summary(&opts.session_id, &opts.goal, &summary)
             .map_err(mem_err)?;
-        task.updated_at = chrono::Utc::now();
+        task.updated_at = deep_eye_core::timeutil::Timestamp::now();
         self.memory.save_task(&task).map_err(mem_err)?;
 
         Ok(AgentReport {

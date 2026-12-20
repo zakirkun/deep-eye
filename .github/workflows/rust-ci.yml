@@ -56,3 +56,48 @@ jobs:
       - uses: rustsec/audit-check@v2
         with:
           token: ${{ secrets.GITHUB_TOKEN }}
+
+  docker-kali-image:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/setup-buildx-action@v3
+      - name: Build Kali tools image (no push on PR)
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/kali-tools/Dockerfile
+          push: false
+          load: true
+          tags: deep-eye/kali-tools:ci
+      - name: Offline version smoke
+        run: |
+          docker run --rm --network none --cap-drop ALL --security-opt no-new-privileges:true \
+            --read-only --tmpfs /tmp:rw,noexec,nosuid,nodev,size=64m \
+            --tmpfs /home/tooluser:rw,noexec,nosuid,nodev,size=32m,mode=1777,uid=10001,gid=10001 \
+            --tmpfs /home/tooluser/.config:rw,noexec,nosuid,nodev,size=16m,mode=1777,uid=10001,gid=10001 \
+            --user 10001:10001 deep-eye/kali-tools:ci \
+            sh -c 'nmap --version | head -1; ffuf -V | head -1; whatweb --version | head -1; sqlmap --version | head -1'
+  docker-kali-publish:
+    if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/'))
+    needs: docker-kali-image
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@v3
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          file: docker/kali-tools/Dockerfile
+          push: true
+          tags: ghcr.io/${{ github.repository_owner }}/deep-eye-kali-tools:${{ github.sha }}

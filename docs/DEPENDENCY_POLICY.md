@@ -4,12 +4,10 @@ Scope: `Cargo.toml`, `Cargo.lock`, `deny.toml`, `.github/workflows/rust-ci.yml`,
 
 ## YAML crate: `serde_yaml_ng` 0.10
 
-`serde_yaml` is deprecated/unmaintained (`0.9.34+deprecated`). Replaced with `serde_yaml_ng` 0.10.0
-(https://crates.io/crates/serde_yaml_ng, repo https://github.com/acatton/serde-yaml-ng), a maintained
-fork with the same `serde` API (`Value`, `Mapping`, `from_str`, `from_value`, `to_string`).
-`serde_yaml_ng` 0.10 still depends on `unsafe-libyaml` (same C binding as `serde_yaml`), so that
-transitive risk is unchanged; if an advisory lands on `unsafe-libyaml`, track the upstream fix in
-`serde_yaml_ng` or re-evaluate `saphyr`.
+`serde_yaml` is deprecated/unmaintained (`0.9.34+deprecated`) and `serde_yaml_ng` still pulled
+unmaintained `unsafe-libyaml`. Migrated to pure-Rust `saphyr-parser` 0.4
+(https://crates.io/crates/saphyr-parser, maintained) via `deep_eye_core::yaml` (Value/parse/serialize
+subset). No `unsafe-libyaml` in the dependency graph.
 
 Migration is a rename only: workspace dependency, three `Cargo.toml` entries
 (`deep-eye-core`, `deep-eye-skills`, `deep-eye-cli`) and the `serde_yaml::` paths in
@@ -30,10 +28,10 @@ by the permissive branch of their OR expression.
 
 ## Advisories, bans, sources
 
-- `[advisories]`: deny yanked crates. Ignored: `RUSTSEC-2026-0543` (chrono unmaintained; tracked in
-  chronotope/chrono#1768). Every ignore needs the RUSTSEC id and the upstream fix/issue.
-  `cargo audit` also warns on `RUSTSEC-2024-0449` (unsafe-libyaml unmaintained, pulled in by
-  `serde_yaml_ng`) as an allowed warning; no fix available upstream yet.
+- `[advisories]`: deny yanked crates; ignore list is empty. `chrono` was replaced with the
+  internal `deep_eye_core::timeutil::Timestamp` (UTC RFC3339 formatting/parsing) to clear
+  RUSTSEC-2026-0543. `unsafe-libyaml` (RUSTSEC-2024-0449) was removed by migrating YAML to
+  pure-Rust `saphyr-parser`. `cargo audit` should report zero warnings after these changes.
 - `[bans]`: duplicate versions warn (not fail); wildcard requirements warn (workspace crates are
   path deps with no version, which cargo-deny counts as wildcards).
 - `[sources]`: only the crates.io registry allowed; unknown registries and git sources deny.

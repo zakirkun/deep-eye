@@ -33,7 +33,7 @@ pub enum ConfigError {
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
     #[error("YAML parse error: {0}")]
-    Yaml(#[from] serde_yaml_ng::Error),
+    Yaml(#[from] crate::yaml::YamlError),
     #[error("invalid configuration: {0}")]
     Invalid(String),
 }
@@ -316,15 +316,15 @@ fn expand_env_in_str(input: &str, env: &impl Fn(&str) -> Option<String>) -> Stri
 }
 
 fn expand_env_yaml(
-    value: serde_yaml_ng::Value,
+    value: crate::yaml::Value,
     env: &impl Fn(&str) -> Option<String>,
-) -> serde_yaml_ng::Value {
+) -> crate::yaml::Value {
     match value {
-        serde_yaml_ng::Value::String(s) => serde_yaml_ng::Value::String(expand_env_in_str(&s, env)),
-        serde_yaml_ng::Value::Sequence(items) => serde_yaml_ng::Value::Sequence(
+        crate::yaml::Value::String(s) => crate::yaml::Value::String(expand_env_in_str(&s, env)),
+        crate::yaml::Value::Sequence(items) => crate::yaml::Value::Sequence(
             items.into_iter().map(|v| expand_env_yaml(v, env)).collect(),
         ),
-        serde_yaml_ng::Value::Mapping(map) => serde_yaml_ng::Value::Mapping(
+        crate::yaml::Value::Mapping(map) => crate::yaml::Value::Mapping(
             map.into_iter()
                 .map(|(k, v)| (k, expand_env_yaml(v, env)))
                 .collect(),
@@ -339,9 +339,9 @@ impl AppConfig {
         yaml: &str,
         env: &impl Fn(&str) -> Option<String>,
     ) -> Result<Self, ConfigError> {
-        let raw: serde_yaml_ng::Value = serde_yaml_ng::from_str(yaml)?;
+        let raw: crate::yaml::Value = crate::yaml::from_str(yaml).map_err(ConfigError::Yaml)?;
         let expanded = expand_env_yaml(raw, env);
-        let mut cfg: AppConfig = serde_yaml_ng::from_value(expanded)?;
+        let mut cfg: AppConfig = crate::yaml::from_value(expanded).map_err(ConfigError::Yaml)?;
         // If base_url is still the website URL, normalize to documented API base.
         for p in cfg.ai_providers.values_mut() {
             normalize_provider_urls(p);
@@ -458,7 +458,7 @@ pub fn serialize_without_secrets(cfg: &AppConfig) -> Result<String, ConfigError>
             });
         }
     }
-    serde_yaml_ng::to_string(&copy).map_err(ConfigError::Yaml)
+    crate::yaml::to_string(&copy).map_err(ConfigError::Yaml)
 }
 
 /// Produces a valid default config for onboarding non-interactive paths.

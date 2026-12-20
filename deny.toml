@@ -13,12 +13,7 @@ targets = [
 version = 2
 yanked = "deny"
 # Every ignore needs the RUSTSEC id and a comment naming the upstream fix.
-ignore = [
-  # chrono 0.4 is flagged unmaintained (RUSTSEC-2026-0543, chronotope/chrono#1768).
-  # Used for timestamps only; no replacement crate is a drop-in in this workspace.
-  # Remove once upstream resumes maintenance or the workspace migrates to `time`/`jiff`.
-  "RUSTSEC-2026-0543",
-]
+ignore = []
 
 [licenses]
 version = 2

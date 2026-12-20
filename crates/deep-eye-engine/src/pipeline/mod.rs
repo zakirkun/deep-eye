@@ -113,7 +113,7 @@ pub struct AuthCheck {
 
 pub fn load_login_macro(path: &str) -> Result<LoginMacro, String> {
     let text = std::fs::read_to_string(path).map_err(|e| e.to_string())?;
-    serde_json::from_str(&text).or_else(|_| serde_yaml_ng::from_str(&text)).map_err(|e| e.to_string())
+    serde_json::from_str(&text).or_else(|_| deep_eye_core::yaml::from_value(deep_eye_core::yaml::from_str(&text).map_err(|e| e.to_string())?).map_err(|e| e.to_string()))
 }
 
 pub fn extract_csrf_value(html: &str, selector: &str) -> Option<String> {
@@ -342,7 +342,7 @@ impl OastServer {
                                 }
                             }
                             callbacks.lock().unwrap().push(CallbackEntry {
-                                timestamp: chrono::Utc::now().to_rfc3339(),
+                                timestamp: deep_eye_core::timeutil::Timestamp::now().to_rfc3339(),
                                 source_ip: addr.ip().to_string(),
                                 source_port: addr.port(),
                                 method,

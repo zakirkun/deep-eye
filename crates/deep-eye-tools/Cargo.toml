@@ -13,7 +13,6 @@ thiserror.workspace = true
 async-trait.workspace = true
 reqwest.workspace = true
 tracing.workspace = true
-chrono.workspace = true
 tokio.workspace = true
 
 [dev-dependencies]

@@ -81,7 +81,7 @@ pub struct Template {
 }
 
 pub fn parse_template(yaml: &str, source_path: &str) -> Result<Template, TemplateError> {
-    let value: serde_yaml_ng::Value = serde_yaml_ng::from_str(yaml).map_err(|e| TemplateError::Parse(e.to_string()))?;
+    let value: deep_eye_core::yaml::Value = deep_eye_core::yaml::from_str(yaml).map_err(|e| TemplateError::Parse(e.to_string()))?;
     let data: serde_json::Value = serde_json::to_value(&value).map_err(|e| TemplateError::Parse(e.to_string()))?;
     let obj = data.as_object().ok_or_else(|| TemplateError::Invalid("top-level must be a mapping".into()))?;
     for key in ["id", "info", "http"] {

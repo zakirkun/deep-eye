@@ -5,6 +5,8 @@ pub mod cpe;
 pub mod memory;
 pub mod redact;
 pub mod scope;
+pub mod timeutil;
+pub mod yaml;
 pub mod tech;
 pub mod version;
 pub mod vuln;
@@ -22,3 +24,4 @@ pub use config::{
 pub use memory::{MemoryStore, SqliteMemory};
 pub use redact::{redact_secrets, SecretRedactor};
 pub use scope::{Decision, ScopePolicy};
+pub use timeutil::Timestamp;

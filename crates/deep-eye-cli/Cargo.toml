@@ -19,7 +19,6 @@ deep-eye-mcp = { path = "../deep-eye-mcp" }
 deep-eye-skills = { path = "../deep-eye-skills" }
 serde.workspace = true
 serde_json.workspace = true
-serde_yaml_ng.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 dialoguer.workspace = true

@@ -1,0 +1,176 @@
+# Python -> Rust Parity Matrix
+
+Date: 2026-12-20. Branch: `feat/rust-monorepo-agentic-core`.
+Python legacy (`deep_eye.py`, `core/`, `modules/`, `utils/`, `ai_providers/`) is frozen
+reference for compatibility; do not delete it. Status values: **Implemented** (Rust code +
+tests), **Container** (implemented via Docker Kali runtime, no host binaries), **Partial**
+(implemented core path, documented external/runtime gap).
+
+Inventory source: `docs/parity/PYTHON_INVENTORY.md`.
+
+## 1. CLI flags (`deep_eye.py`)
+
+| Python flag | Rust CLI (`deep-eye`) | Status | Notes |
+|---|---|---|---|
+| `-u/--url` | global `-u/--url`, `scan -u` | Implemented | Runs full Rust engine scan when no subcommand |
+| `-c/--config` | global `-c/--config` (default `config/config.yaml`) | Implemented | |
+| `-v/--verbose` | global `-v/--verbose` | Implemented | tracing filter |
+| `--version` | clap `--version` | Implemented | |
+| `--no-banner` | global `--no-banner` | Implemented (accepted, no banner) | |
+| `--formats` | global `--formats`, `scan --formats` | Implemented | html/pdf/json/sarif/junit/csv/xlsx |
+| `--diff BASE CUR` | global `--diff` | Implemented | `crates/deep-eye-engine/src/diff.rs` |
+| `--diff-output`, `--diff-format` | global | Implemented | html/json/csv renderers |
+| `--retest-new BASELINE` | global `--retest-new` | Implemented | Recomputes severity summary (Python bug fixed) |
+| `--scope-nl TEXT` | global `--scope-nl` | Implemented | `deep-eye-engine/src/scope_nl.rs` |
+| `--setup`, `--setup-force` | global `--setup`; `onboard --force` | Implemented | Interactive TTY + non-interactive path |
+
+Extra Rust subcommands: `onboard`, `agent`, `mcp` (serve/servers/tools/call), `skills`
+(list/show), `config` (validate/show/providers), `vulndb` (seed/correlate/links), `scan`,
+`tools` (list/version). MCP server mode exposed via `mcp serve` (stdio JSON-RPC 2.0).
+
+## 2. Top-level config keys (46 in `config/config.example.yaml`)
+
+| Key | Rust handling | Status |
+|---|---|---|
+| `ai_providers` | `deep-eye-core` AppConfig + `deep-eye-ai` + `deep-eye-engine/src/ai/provider_compat.rs` | Implemented |
+| `scanner` | `deep-eye-engine/src/engine.rs` (`EngineConfigView`) | Implemented |
+| `vulnerability_scanner` | `checks/*` dispatch in engine | Implemented |
+| `websocket` | `checks/feature/web.rs` + `classic/web.rs` | Implemented |
+| `ml_detection` | `checks/classic/infra.rs` `AnomalyDetector` | Implemented (pure Rust heuristic) |
+| `osint` | `recon/mod.rs` passive OSINT subset | Partial (no HIBP key integration; passive only) |
+| `payload_obfuscation` | `ai/mod.rs` `obfuscate_payload` all techniques | Implemented |
+| `api_security` | `checks/classic/web.rs` `check_api_security` | Implemented |
+| `business_logic` | `checks/classic/web.rs` `check_business_logic` | Implemented |
+| `authentication` | `checks/classic/web.rs` `check_authentication` | Implemented |
+| `file_upload` | `checks/classic/web.rs` `check_file_upload` | Implemented |
+| `collaboration` | library-style Python only | Not ported (out of scanner path; documented gap) |
+| `reconnaissance` | `recon/mod.rs` + engine recon phase | Implemented |
+| `reporting` | `formats/mod.rs` + engine export | Implemented |
+| `openapi` | `pipeline/openapi.rs` + engine seed | Implemented |
+| `auth_session` | `pipeline/mod.rs` `AuthSessionStore` | Implemented |
+| `ai_planner` | `ai/mod.rs` `plan_with_ai`/`plan_without_ai` | Implemented |
+| `evidence_summary` | `ai/mod.rs` `summarize_evidence` | Implemented |
+| `fp_replay` | `ai/mod.rs` `fp_replay` (ordered AFTER AI triage) | Implemented |
+| `idor` | `checks/feature/web.rs` `check_idor` | Implemented |
+| `jwt_deep` | `checks/feature/web.rs` `check_jwt_deep` | Implemented |
+| `stored_xss` | `checks/feature/web.rs` `check_stored_xss` | Implemented |
+| `compliance` | `compliance/mod.rs` (PCI-DSS/SOC2/ISO27001 embedded maps) | Implemented |
+| `rag` | offline CVE seed correlation + `cve/mod.rs`; TF-IDF replaced by offline correlate | Partial (no full NVD ingest yet; schema+correlate in core) |
+| `ai_triage` | `ai/mod.rs` `triage_vulnerabilities` | Implemented |
+| `bug_bounty` | `ai/mod.rs` `generate_bounty_reports` | Implemented |
+| `captcha` | `pipeline/mod.rs` `detect_captcha` + engine skip | Implemented |
+| `login_replay` | `pipeline/mod.rs` macro player (`play_login_macro`) | Implemented |
+| `templates` | `templates/mod.rs` parser/loader/matcher/executor | Implemented |
+| `challenge_solver` | `pipeline/mod.rs` `detect_challenge` | Partial (detection; Playwright solve is container/browser external) |
+| `intercepting_proxy` | `pipeline/mod.rs` config/command builder | Container/external (mitmproxy process, not host-installed) |
+| `tls_evasion` | Rust uses rustls; curl_cffi impersonation not bundled | Partial (documented gap; container/manual option) |
+| `logging` | CLI tracing + `utils/logger` Python untouched | Implemented (Rust logging via tracing) |
+| `database` | JSONL/SQLite memory + offline CVE store | Implemented (checkpoint/memory path) |
+| `rate_limiting` | `http.rs` throttle + config | Implemented |
+| `proxy` | `scanner.proxy`/HttpConfig proxy | Implemented |
+| `advanced` | crawl exclusions, scope, timeouts in `crawl.rs`/`http.rs` | Implemented (browser-use AI not ported) |
+| `scope` | `deep-eye-core/src/scope.rs` + engine + tools + MCP | Implemented |
+| `oast` | `pipeline/mod.rs` `OastServer` | Implemented |
+| `passive_mode` | engine honors read-only checks when set via config view | Partial (flag accepted; active checks still gated by scope) |
+| `experimental` | CVE matching seed + config view | Partial (full scrapers not ported; offline seed + schema) |
+| `mobile` | `checks/classic/mobile.rs` static/manifest/plist/ssl-pin/ai-chain | Implemented (Frida attach external, Python parity) |
+| `plugin_manager` | `plugins/mod.rs` declarative JSON/YAML plugins + trait | Implemented (Rust-native plugins; Python drop-ins not executed) |
+| `notifications` | Python `utils/notification_manager.py` only | Not ported (documented gap; CLI does not send external notifications) |
+| `secrets_scanner` | `secrets/mod.rs` patterns + entropy + whitelist | Implemented |
+| `tools` | `deep-eye-tools/src/container.rs` + `config.example.yaml` tools runtime | Container |
+
+## 3. Built-in checks (`core/vulnerability_scanner.py`)
+
+All implemented in `crates/deep-eye-engine/src/checks/builtin.rs` and dispatched from
+`engine.rs`: `sql_injection`, `xss`, `command_injection`, `ssrf`, `xxe`, `path_traversal`,
+`csrf`, `open_redirect`, `cors_misconfiguration`, `security_misconfiguration` (missing
+headers), `lfi`, `rfi`, `ssti`, `crlf_injection`, `host_header_injection`, `ldap_injection`,
+`xml_injection`, `insecure_deserialization`, `authentication_bypass`, `information_disclosure`,
+`sensitive_data_exposure`, `jwt_vulnerabilities`, `broken_authentication` (+ aliases
+`api_vulnerabilities`, `graphql_vulnerabilities`). Tests: `tests/parity_tests.rs`.
+
+## 4. `_feature_testers` (27)
+
+Implemented in `crates/deep-eye-engine/src/checks/feature/web.rs`:
+`cors_csp`, `jwt_deep`, `graphql_deep`, `idor`, `stored_xss`, `email_injection`,
+`cache_deception`, `h2_smuggle`, `supply_chain_js`, `waf_fingerprint`, `ssrf_cloud`,
+`open_redirect_deep`, `hpp_pollution`, `http_method_override`, `host_header_deep`,
+`crlf_header_inject_deep`, `ssti_engines`, `api_bola_deep`, `websocket_deep`,
+`sse_injection`, `cloud_misconfig`, `php_webshell`; mobile testers
+(`frida_mobile`, `android_static`, `ios_plist`, `mobile_ssl_pinning`, `mobile_ai_chain`)
+in `checks/classic/mobile.rs`. All dispatchable via `enabled_checks`.
+
+## 5. Classic modules wired in `VulnerabilityScanner.scan`
+
+`api_security` (+ GraphQL), `business_logic`, `authentication`, `file_upload`, `websocket`,
+`anomaly_detector`, `secret_scanning`, `nosql_injection`, `http_smuggling`, `race_condition`,
+`log4shell`, `oauth_testing`, `mass_assignment`, `prototype_pollution` — implemented in
+`crates/deep-eye-engine/src/checks/classic/web.rs` and `infra.rs`, dispatched by engine.
+
+## 6. Extra engine modules (5)
+
+`directory_bruteforce`, `port_scanner`, `saml_attacks`, `subdomain_takeover`,
+`cache_poisoning` — implemented in `checks/classic/infra.rs`. `port_scanner` network scan is
+implemented for tests/local opt-in; sanctioned external scans go through the Docker Kali
+container (`deep-eye-tools::container`), host has no pentest binaries.
+
+## 7. Pipeline services
+
+| Service | Rust location | Status |
+|---|---|---|
+| `login_replay` | `pipeline/mod.rs` | Implemented |
+| `auth_session` | `pipeline/mod.rs` | Implemented |
+| `captcha_detection` | `pipeline/mod.rs` | Implemented |
+| `challenge_solver` | `pipeline/mod.rs` detection | Partial (Playwright solve external) |
+| `intercepting_proxy` | `pipeline/mod.rs` command/config | Container/external |
+| `template_engine` | `templates/mod.rs` | Implemented |
+| `openapi_ingest` | `pipeline/openapi.rs` | Implemented |
+| `recon`/`osint` | `recon/mod.rs` | Implemented (passive subset) |
+| `subdomain_scanner` | `pipeline/mod.rs` DNS discovery | Implemented |
+| `oast_server` | `pipeline/mod.rs` | Implemented |
+| `secrets_scanner` + `secret_scanning` | `secrets/mod.rs` | Implemented |
+| `cve_intelligence` | `cve/mod.rs` + `deep-eye-core::{cpe,version,tech,vuln}` | Partial (schema/correlate/seed; online scrapers not Rust) |
+| `compliance` | `compliance/mod.rs` | Implemented |
+| `ai_planner`/`evidence_summary`/`ai_triage`/`bug_bounty`/`fp_replay` | `ai/mod.rs` | Implemented |
+| `plugin_manager` | `plugins/mod.rs` | Implemented (declarative + trait) |
+| `browser_automation` | Playwright/browser-use external | Not ported (documented gap) |
+| `notifications` | Python legacy | Not ported (documented gap) |
+| `mobile/frida` | `checks/classic/mobile.rs` static | Partial (live Frida external) |
+
+## 8. AI providers
+
+All Python provider entries have a Rust path through `ai/provider_compat.rs` +
+`deep-eye-ai` OpenAI-compatible transport: `orvex` (primary hardened), `openai`, `claude`,
+`grok`, `ollama`, `gemini`, `openrouter`, `orcarouter`, `requesty`, `mistral`, `groq`,
+`lmstudio`, `litellm`, `nvidia_nim`; failover via `ProviderRouter`; key via env; redaction;
+retry/backoff/timeout. Tests cover config/redaction/retry/failover; `provider status` CLI
+command lists compatibility.
+
+## 9. Reporting / export formats
+
+`formats/mod.rs`: `html`, `pdf` (minimal valid PDF), `json`, `sarif`, `junit`, `csv`,
+`xlsx` (SpreadsheetML XML), plus diff `html/json/csv`. All validated in parity tests.
+
+## 10. Tools / container boundary
+
+All external pentest tools are container-backed (`deep-eye-tools/src/container.rs`,
+`ToolSpec { runtime: "docker-kali", container_backed: true }`), no host-binary fallback;
+`deep-eye tools list|version` and `deep-eye mcp serve` expose them with scope-before-spawn.
+Image: `docker/kali-tools/Dockerfile` (Kali Rolling curated toolset), CI build job added.
+
+## Known remaining gaps (explicit decisions)
+
+1. `tls_evasion` browser JA3/JA4 impersonation: not bundled in Rust (rustls-only posture);
+   use external proxy/container for impersonation needs.
+2. `challenge_solver` Playwright solve and `browser_automation`: detected/structured but
+   browser runtime is external, not a host-installed pentest binary.
+3. `notifications`: Python SMTP/Slack/Discord sender not ported to Rust (no Rust CLI
+   notification yet); can be added as a small HTTP/SMTP client later.
+4. `cve_intelligence` online NVD/OSV scrapers and pickle RAG: Rust has offline schema,
+   correlate engine, seed entries, reference links; full online sync is backlog (P0/P1 in
+   `docs/research/IMPLEMENTATION_BACKLOG.md`).
+5. `collaboration` and `reporting/interactive_report` demo modules are library-only in Python;
+   not in Rust engine path.
+6. `browser_use` AI optional mode: not ported (Playwright/browser-use are optional Python deps).
+7. Python legacy remains untouched and is frozen as reference; no delete before full parity
+   verification is accepted.

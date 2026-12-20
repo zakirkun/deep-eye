@@ -33,21 +33,20 @@ pub const PYTHON_PROVIDERS: &[(&str, &str, &str)] = &[
 /// Convert Python-style provider entries in a flat YAML map into Rust `AppConfig`
 /// provider blocks (OpenAI-compatible path for all HTTP providers; CLI-only provider
 /// specifics stay in Python if a non-OpenAI protocol is needed).
-pub fn migrate_python_providers(flat: &serde_yaml_ng::Value) -> Vec<(String, AiProviderConfig)> {
+pub fn migrate_python_providers(flat: &deep_eye_core::yaml::Value) -> Vec<(String, AiProviderConfig)> {
     let mut out = Vec::new();
     let Some(map) = flat.as_mapping() else { return out };
-    for (name_val, block) in map {
-        let Some(name) = name_val.as_str() else { continue };
+    for (name, block) in map {
         let Some(obj) = block.as_mapping() else { continue };
-        let enabled = obj.get(serde_yaml_ng::Value::String("enabled".into())).and_then(|v| v.as_bool()).unwrap_or(false);
-        let model = obj.get(serde_yaml_ng::Value::String("model".into())).and_then(|v| v.as_str()).unwrap_or("").to_string();
-        let base = obj.get(serde_yaml_ng::Value::String("base_url".into())).and_then(|v| v.as_str()).map(String::from)
+        let enabled = obj.get("enabled").and_then(|v| v.as_bool()).unwrap_or(false);
+        let model = obj.get("model").and_then(|v| v.as_str()).unwrap_or("").to_string();
+        let base = obj.get("base_url").and_then(|v| v.as_str()).map(String::from)
             .or_else(|| PYTHON_PROVIDERS.iter().find(|(n, _, _)| *n == name).map(|(_, b, _)| (*b).to_string()))
             .unwrap_or_default();
-        let api_key = obj.get(serde_yaml_ng::Value::String("api_key".into())).and_then(|v| v.as_str()).map(String::from);
-        let timeout = obj.get(serde_yaml_ng::Value::String("timeout".into())).and_then(|v| v.as_u64()).unwrap_or(60);
-        let temperature = obj.get(serde_yaml_ng::Value::String("temperature".into())).and_then(|v| v.as_f64()).unwrap_or(0.7) as f32;
-        let max_tokens = obj.get(serde_yaml_ng::Value::String("max_tokens".into())).and_then(|v| v.as_u64()).unwrap_or(2000) as u32;
+        let api_key = obj.get("api_key").and_then(|v| v.as_str()).map(String::from);
+        let timeout = obj.get("timeout").and_then(|v| v.as_u64()).unwrap_or(60);
+        let temperature = obj.get("temperature").and_then(|v| v.as_f64()).unwrap_or(0.7) as f32;
+        let max_tokens = obj.get("max_tokens").and_then(|v| v.as_u64()).unwrap_or(2000) as u32;
         let env_var = format!("{}_API_KEY", name.to_ascii_uppercase());
         let provider_type = if name == "orvex" { ProviderKind::Orvex } else if name == "ollama" { ProviderKind::Ollama } else { ProviderKind::OpenaiCompatible };
         out.push((name.to_string(), AiProviderConfig {
@@ -69,8 +68,8 @@ pub fn migrate_python_providers(flat: &serde_yaml_ng::Value) -> Vec<(String, AiP
 
 /// Convert a Python config YAML into AppConfig (preserving orvex/fallback provider list).
 pub fn parse_python_config_yaml(yaml: &str) -> Result<AppConfig, String> {
-    let value: serde_yaml_ng::Value = serde_yaml_ng::from_str(yaml).map_err(|e| e.to_string())?;
-    let providers_val = value.get("ai_providers").cloned().unwrap_or(serde_yaml_ng::Value::Null);
+    let value: deep_eye_core::yaml::Value = deep_eye_core::yaml::from_str(yaml).map_err(|e| e.to_string())?;
+    let providers_val = value.get("ai_providers").cloned().unwrap_or(deep_eye_core::yaml::Value::Null);
     let providers = migrate_python_providers(&providers_val);
     let mut app = AppConfig::default();
     for (name, cfg) in providers {

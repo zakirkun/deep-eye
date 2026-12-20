@@ -6,7 +6,7 @@ use serde_json::Value;
 /// Parse OpenAPI spec JSON or YAML (subset: paths/methods/parameters/server).
 pub fn load_openapi_str(source: &str) -> Result<Value, String> {
     if let Ok(v) = serde_json::from_str::<Value>(source) { return Ok(v); }
-    let yaml: serde_yaml_ng::Value = serde_yaml_ng::from_str(source).map_err(|e| e.to_string())?;
+    let yaml: deep_eye_core::yaml::Value = deep_eye_core::yaml::from_str(source).map_err(|e| e.to_string())?;
     serde_json::to_value(&yaml).map_err(|e| e.to_string())
 }
 

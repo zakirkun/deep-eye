@@ -1,6 +1,6 @@
 //! Agent memory: short-term session store + persistent SQLite store with a single trait.
 
-use chrono::{DateTime, Utc};
+use crate::timeutil::Timestamp;
 use rusqlite::{params, Connection, OptionalExtension};
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -27,7 +27,7 @@ pub struct Finding {
     #[serde(default)]
     pub evidence: String,
     #[serde(default)]
-    pub created_at: Option<DateTime<Utc>>,
+    pub created_at: Option<Timestamp>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -37,7 +37,7 @@ pub struct TaskState {
     pub status: String,
     pub step: u32,
     pub plan: Vec<String>,
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: Timestamp,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -216,7 +216,7 @@ impl SqliteMemory {
 impl MemoryStore for SqliteMemory {
     fn save_task(&self, task: &TaskState) -> Result<(), MemoryError> {
         let json = serde_json::to_string(task)?;
-        let now = Utc::now().to_rfc3339();
+        let now = Timestamp::now().to_rfc3339();
         let conn = self.conn.lock().unwrap();
         conn.execute(
             "INSERT INTO agent_tasks(session_id, state_json, updated_at) VALUES (?1, ?2, ?3)
@@ -243,7 +243,7 @@ impl MemoryStore for SqliteMemory {
 
     fn add_finding(&self, session_id: &str, finding: &Finding) -> Result<(), MemoryError> {
         let json = serde_json::to_string(finding)?;
-        let now = Utc::now().to_rfc3339();
+        let now = Timestamp::now().to_rfc3339();
         let conn = self.conn.lock().unwrap();
         conn.execute(
             "INSERT OR REPLACE INTO agent_findings(id, session_id, data_json, created_at) VALUES (?1, ?2, ?3, ?4)",
@@ -266,7 +266,7 @@ impl MemoryStore for SqliteMemory {
     }
 
     fn append_observation(&self, session_id: &str, note: &str) -> Result<(), MemoryError> {
-        let now = Utc::now().to_rfc3339();
+        let now = Timestamp::now().to_rfc3339();
         let conn = self.conn.lock().unwrap();
         conn.execute(
             "INSERT INTO agent_observations(session_id, note, created_at) VALUES (?1, ?2, ?3)",
@@ -288,7 +288,7 @@ impl MemoryStore for SqliteMemory {
     }
 
     fn save_summary(&self, session_id: &str, goal: &str, text: &str) -> Result<(), MemoryError> {
-        let now = Utc::now().to_rfc3339();
+        let now = Timestamp::now().to_rfc3339();
         let conn = self.conn.lock().unwrap();
         conn.execute(
             "INSERT INTO agent_summaries(session_id, goal, summary, updated_at) VALUES (?1, ?2, ?3, ?4)
@@ -329,7 +329,7 @@ mod tests {
     use super::*;
 
     fn exercise(store: &dyn MemoryStore) {
-        let now = Utc::now();
+        let now = Timestamp::now();
         let task = TaskState {
             session_id: "s1".into(),
             goal: "recon example.com".into(),

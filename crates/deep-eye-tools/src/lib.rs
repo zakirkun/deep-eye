@@ -273,7 +273,7 @@ impl ToolRegistry {
         let redacted_args = self.redactor.redact(&call.arguments.to_string());
         let deny = |reason: String| {
             self.audit.record(AuditEntry {
-                timestamp: chrono::Utc::now().to_rfc3339(),
+                timestamp: deep_eye_core::timeutil::Timestamp::now().to_rfc3339(),
                 session_id: session_id.to_string(),
                 tool: call.name.clone(),
                 allowed: false,
@@ -309,7 +309,7 @@ impl ToolRegistry {
             Ok(Ok(mut output)) => {
                 output.summary = self.redactor.redact(&output.summary);
                 self.audit.record(AuditEntry {
-                    timestamp: chrono::Utc::now().to_rfc3339(),
+                    timestamp: deep_eye_core::timeutil::Timestamp::now().to_rfc3339(),
                     session_id: session_id.to_string(),
                     tool: call.name.clone(),
                     allowed: true,
@@ -323,7 +323,7 @@ impl ToolRegistry {
             Ok(Err(e)) => {
                 let msg = self.redactor.redact(&e.to_string());
                 self.audit.record(AuditEntry {
-                    timestamp: chrono::Utc::now().to_rfc3339(),
+                    timestamp: deep_eye_core::timeutil::Timestamp::now().to_rfc3339(),
                     session_id: session_id.to_string(),
                     tool: call.name.clone(),
                     allowed: true,
@@ -337,7 +337,7 @@ impl ToolRegistry {
             Err(_) => {
                 let msg = format!("tool {} timed out after {}s", call.name, spec.timeout_secs);
                 self.audit.record(AuditEntry {
-                    timestamp: chrono::Utc::now().to_rfc3339(),
+                    timestamp: deep_eye_core::timeutil::Timestamp::now().to_rfc3339(),
                     session_id: session_id.to_string(),
                     tool: call.name.clone(),
                     allowed: true,
@@ -493,7 +493,7 @@ impl Tool for HttpGetTool {
                 url: final_url.clone(),
                 parameter: None,
                 evidence: format!("HTTP {status}"),
-                created_at: Some(chrono::Utc::now()),
+                created_at: Some(deep_eye_core::timeutil::Timestamp::now()),
             });
         }
         let mut out = ToolOutput::success(

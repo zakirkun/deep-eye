@@ -6,8 +6,8 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+deep-eye-core = { path = "../deep-eye-core" }
 serde.workspace = true
-serde_yaml_ng.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

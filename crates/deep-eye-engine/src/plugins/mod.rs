@@ -114,7 +114,7 @@ pub fn load_plugin_manifests(directory: &Path, global_enabled: bool) -> (Vec<Dec
         let cfg: Result<PluginConfig, String> = if ext == "json" {
             serde_json::from_str(&text).map_err(|e| e.to_string())
         } else {
-            serde_yaml_ng::from_str::<PluginConfig>(&text).map_err(|e| e.to_string())
+            deep_eye_core::yaml::from_str(&text).and_then(|v| deep_eye_core::yaml::from_value::<PluginConfig>(v)).map_err(|e| e.to_string())
         };
         match cfg {
             Ok(mut c) => {
@@ -148,7 +148,7 @@ pub fn parse_manifest_file(path: &Path) -> Result<PluginConfig, String> {
     if path.extension().and_then(|s| s.to_str()) == Some("json") {
         serde_json::from_str(&text).map_err(|e| e.to_string())
     } else {
-        serde_yaml_ng::from_str(&text).map_err(|e| e.to_string())
+        deep_eye_core::yaml::from_str(&text).and_then(|v| deep_eye_core::yaml::from_value::<PluginConfig>(v)).map_err(|e| e.to_string())
     }
 }
 

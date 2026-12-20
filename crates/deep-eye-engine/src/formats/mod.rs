@@ -73,7 +73,7 @@ pub fn build_sarif(results: &Value) -> String {
         "runs": [{
             "tool": {"driver": {"name": "Deep Eye", "version": "1.4.0", "rules": rules}},
             "results": findings,
-            "invocations": [{"executionSuccessful": true, "endTimeUtc": chrono::Utc::now().format("%Y-%m-%dT%H:%M:%SZ").to_string()}]
+            "invocations": [{"executionSuccessful": true, "endTimeUtc": deep_eye_core::timeutil::Timestamp::now().format_compact_z()}]
         }]
     });
     serde_json::to_string_pretty(&sarif).unwrap_or_default()

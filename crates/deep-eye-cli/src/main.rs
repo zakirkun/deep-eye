@@ -484,12 +484,12 @@ fn write_onboard_config(path: &Path, args: &OnboardArgs) -> Result<AppConfig> {
             if let Some(p) = local.ai_providers.get_mut("orvex") {
                 p.api_key = Some(key.clone());
             }
-            yaml = serde_yaml_ng::to_string(&local).context("serialize config")?;
+            yaml = deep_eye_core::yaml::to_string(&local).map_err(|e| anyhow::anyhow!(e.to_string())).context("serialize config")?;
         }
     }
     // Ensure generated YAML re-parses against the same schema.
     let reparsed: AppConfig =
-        serde_yaml_ng::from_str(&yaml).context("generated config failed to parse")?;
+        deep_eye_core::yaml::from_str(&yaml).and_then(deep_eye_core::yaml::from_value::<AppConfig>).map_err(|e| anyhow::anyhow!("generated config failed to parse: {e}"))?;
     if reparsed.ai_providers.contains_key("orvex") {
         let p = &reparsed.ai_providers["orvex"];
         if p.base_url.trim().is_empty() {
@@ -782,7 +782,7 @@ async fn cmd_scan(cli: &Cli, args: ScanArgs) -> Result<()> {
     let mut engine = ScanEngine::from_app_config(&target, &app, llm).map_err(|e| anyhow::anyhow!(e))?;
     // Apply engine config from YAML (full Python parity fields) when present.
     if let Ok(yaml) = std::fs::read_to_string(&cli.config) {
-        if let Ok(value) = serde_yaml_ng::from_str::<serde_yaml_ng::Value>(&yaml) {
+        if let Ok(value) = deep_eye_core::yaml::from_str(&yaml) {
             apply_engine_view_from_yaml(&mut engine.config, &value);
         }
     }
@@ -814,7 +814,7 @@ async fn cmd_scan(cli: &Cli, args: ScanArgs) -> Result<()> {
     Ok(())
 }
 
-fn apply_engine_view_from_yaml(view: &mut EngineConfigView, value: &serde_yaml_ng::Value) {
+fn apply_engine_view_from_yaml(view: &mut EngineConfigView, value: &deep_eye_core::yaml::Value) {
     if let Some(vs) = value.get("vulnerability_scanner") {
         if let Some(checks) = vs.get("enabled_checks").and_then(|v| v.as_sequence()) {
             view.enabled_checks = checks.iter().filter_map(|c| c.as_str().map(String::from)).collect();
