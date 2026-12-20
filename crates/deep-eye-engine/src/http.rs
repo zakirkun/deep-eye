@@ -139,13 +139,18 @@ impl HttpClient {
 
     pub async fn throttle(&self) {
         if self.min_interval.is_zero() { return; }
-        let mut last = self.last_request.lock().unwrap();
-        if let Some(prev) = *last {
-            let elapsed = prev.elapsed();
-            if elapsed < self.min_interval {
-                tokio::time::sleep(self.min_interval - elapsed).await;
-            }
+        let sleep_for = {
+            let mut last = self.last_request.lock().unwrap();
+            let wait = if let Some(prev) = *last {
+                let elapsed = prev.elapsed();
+                if elapsed < self.min_interval { Some(self.min_interval - elapsed) } else { None }
+            } else { None };
+            wait
+        };
+        if let Some(d) = sleep_for {
+            tokio::time::sleep(d).await;
         }
+        let mut last = self.last_request.lock().unwrap();
         *last = Some(Instant::now());
     }
 
@@ -181,7 +186,7 @@ impl HttpClient {
                 }
             }
             {
-                let ov = self.header_override.lock().unwrap();
+                let ov = self.header_override.lock().unwrap().clone();
                 for (k, v) in ov.iter() {
                     req = req.header(k, v);
                 }

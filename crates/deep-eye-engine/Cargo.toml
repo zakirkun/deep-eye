@@ -7,11 +7,11 @@ license.workspace = true
 
 [dependencies]
 deep-eye-core = { path = "../deep-eye-core" }
+deep-eye-ai = { path = "../deep-eye-ai" }
 serde.workspace = true
 serde_json.workspace = true
 serde_yaml_ng.workspace = true
 thiserror.workspace = true
-async-trait.workspace = true
 tokio.workspace = true
 reqwest.workspace = true
 url.workspace = true

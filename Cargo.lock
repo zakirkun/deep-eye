@@ -317,10 +317,12 @@ name = "deep-eye-cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "async-trait",
  "clap",
  "deep-eye-agent",
  "deep-eye-ai",
  "deep-eye-core",
+ "deep-eye-engine",
  "deep-eye-mcp",
  "deep-eye-skills",
  "deep-eye-tools",
@@ -354,11 +356,9 @@ dependencies = [
 name = "deep-eye-engine"
 version = "0.1.0"
 dependencies = [
- "async-trait",
  "chrono",
+ "deep-eye-ai",
  "deep-eye-core",
- "deep-eye-mcp",
- "deep-eye-skills",
  "hex",
  "regex",
  "reqwest",
