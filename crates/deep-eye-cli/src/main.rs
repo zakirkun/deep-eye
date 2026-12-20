@@ -370,12 +370,12 @@ fn write_onboard_config(path: &Path, args: &OnboardArgs) -> Result<AppConfig> {
             if let Some(p) = local.ai_providers.get_mut("orvex") {
                 p.api_key = Some(key.clone());
             }
-            yaml = serde_yaml::to_string(&local).context("serialize config")?;
+            yaml = serde_yaml_ng::to_string(&local).context("serialize config")?;
         }
     }
     // Ensure generated YAML re-parses against the same schema.
     let reparsed: AppConfig =
-        serde_yaml::from_str(&yaml).context("generated config failed to parse")?;
+        serde_yaml_ng::from_str(&yaml).context("generated config failed to parse")?;
     if reparsed.ai_providers.contains_key("orvex") {
         let p = &reparsed.ai_providers["orvex"];
         if p.base_url.trim().is_empty() {
@@ -503,11 +503,8 @@ async fn make_mcp_client(cfg: &AppConfig, name: &str) -> Result<Box<dyn McpClien
 }
 
 async fn build_mcp_client(server: &McpServerConfig) -> Result<Box<dyn McpClient>> {
-    let perms = if server.allowed_tools.is_empty() {
-        McpPermissions::allow_all()
-    } else {
-        McpPermissions::allowlist(server.allowed_tools.clone())
-    };
+    // Deny by default: an empty allowlist allows nothing; "*" must be explicit.
+    let perms = McpPermissions::allowlist(server.allowed_tools.clone());
     let timeout = Duration::from_secs(server.timeout_secs.max(1));
     if let Some(cmd) = &server.command {
         let client = StdioMcpClient::spawn(
@@ -549,11 +546,14 @@ async fn cmd_agent(path: &Path, args: AgentArgs) -> Result<()> {
         ));
     }
     let dry_run = cfg.safety.dry_run_tools && !args.allow_live_tools;
-    let mut registry = ToolRegistry::new(policy, audit, redactor);
+    let mut registry = ToolRegistry::new(policy, audit, redactor.clone());
     if cfg.safety.max_tool_calls_per_run > 0 {
         registry = registry.with_call_budget(cfg.safety.max_tool_calls_per_run as usize);
     }
-    registry.register(Arc::new(HttpGetTool::new(dry_run)));
+    registry.register(Arc::new(HttpGetTool::with_scope(
+        Some(scope.clone()),
+        dry_run,
+    )));
     registry.register(Arc::new(ScopeCheckTool::new(scope)));
     let registry = Arc::new(registry);
     let memory: Arc<dyn MemoryStore> = match cfg.memory_path.as_deref() {
@@ -564,7 +564,8 @@ async fn cmd_agent(path: &Path, args: AgentArgs) -> Result<()> {
         _ => Arc::new(SqliteMemory::in_memory().map_err(|e| anyhow::anyhow!(e))?),
     };
     let skills = Arc::new(skills_from_config(&cfg)?);
-    let agent = Agent::new(llm, registry, memory, Some(skills));
+    let mut agent = Agent::new(llm, registry, memory, Some(skills));
+    agent.redactor = redactor;
     let opts = AgentOptions {
         session_id: args.session_id.unwrap_or_else(uuid_simple),
         goal: args.goal,

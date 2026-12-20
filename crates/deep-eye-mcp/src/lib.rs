@@ -92,16 +92,18 @@ pub fn decode_line(line: &str) -> Result<JsonRpcResponse, McpError> {
     serde_json::from_str(trimmed).map_err(|e| McpError::Protocol(format!("invalid JSON-RPC: {e}")))
 }
 
-/// Permission policy for MCP tool calls (allowlist).
+/// Permission policy for MCP tool calls. Deny by default: only tools listed
+/// explicitly are allowed, and `"*"` must be listed to allow every tool.
 #[derive(Debug, Clone, Default)]
 pub struct McpPermissions {
     allowed_tools: Vec<String>,
 }
 
 impl McpPermissions {
+    /// Explicit opt-in to every tool. Requires the literal `"*"` entry, not an empty list.
     pub fn allow_all() -> Self {
         Self {
-            allowed_tools: Vec::new(),
+            allowed_tools: vec!["*".to_string()],
         }
     }
     pub fn allowlist(tools: Vec<String>) -> Self {
@@ -109,9 +111,12 @@ impl McpPermissions {
             allowed_tools: tools,
         }
     }
+    /// Deny every tool (the default).
+    pub fn deny_all() -> Self {
+        Self::default()
+    }
     pub fn check(&self, tool: &str) -> Result<(), McpError> {
-        if self.allowed_tools.is_empty() || self.allowed_tools.iter().any(|t| t == tool || t == "*")
-        {
+        if self.allowed_tools.iter().any(|t| t == tool || t == "*") {
             Ok(())
         } else {
             Err(McpError::Denied(format!(
@@ -150,11 +155,15 @@ impl StdioMcpClient {
         timeout: Duration,
         permissions: McpPermissions,
     ) -> Result<Self, McpError> {
+        // Least privilege: do not inherit the parent environment (secrets, tokens).
+        // Only the explicitly configured map is visible to the server, so the
+        // command needs an absolute path or an explicit PATH entry in `env`.
         let mut cmd = Command::new(command);
         cmd.args(args)
             .stdin(Stdio::piped())
             .stdout(Stdio::piped())
             .stderr(Stdio::null())
+            .env_clear()
             .kill_on_drop(true);
         for (k, v) in env {
             cmd.env(k, v);
@@ -629,6 +638,59 @@ for line in sys.stdin:
         .unwrap();
         let err = dead.initialize().await.unwrap_err();
         assert!(matches!(err, McpError::Transport(_)));
+    }
+
+    #[test]
+    fn permissions_deny_by_default_and_star_is_explicit() {
+        assert!(McpPermissions::default().check("echo").is_err());
+        assert!(McpPermissions::allowlist(vec![]).check("echo").is_err());
+        assert!(McpPermissions::deny_all().check("echo").is_err());
+        assert!(McpPermissions::allowlist(vec!["echo".into()])
+            .check("echo")
+            .is_ok());
+        assert!(McpPermissions::allowlist(vec!["echo".into()])
+            .check("blocked")
+            .is_err());
+        // "*" is a wildcard only when literally listed.
+        assert!(McpPermissions::allowlist(vec!["*".into()])
+            .check("anything")
+            .is_ok());
+        assert!(McpPermissions::allow_all().check("anything").is_ok());
+    }
+
+    #[tokio::test]
+    async fn stdio_child_env_is_cleared_except_configured() {
+        // Sentinel exists only in the parent; the child must not see it.
+        std::env::set_var("DEEP_EYE_PARENT_ONLY_SENTINEL", "leak-me");
+        let script = "import os, json; print(json.dumps(dict(os.environ)))
+";
+        let mut env = BTreeMap::new();
+        env.insert("DEEP_EYE_EXPLICIT".to_string(), "ok".to_string());
+        let mut client = StdioMcpClient::spawn(
+            "env",
+            "python3",
+            &["-c".to_string(), script.to_string()],
+            &env,
+            Duration::from_secs(5),
+            McpPermissions::deny_all(),
+        )
+        .await
+        .unwrap();
+        let mut line = String::new();
+        use tokio::io::AsyncBufReadExt;
+        client.stdout.read_line(&mut line).await.unwrap();
+        let seen: std::collections::BTreeMap<String, String> = serde_json::from_str(&line).unwrap();
+        assert_eq!(
+            seen.get("DEEP_EYE_EXPLICIT").map(String::as_str),
+            Some("ok")
+        );
+        assert!(
+            !seen.contains_key("DEEP_EYE_PARENT_ONLY_SENTINEL"),
+            "parent env leaked into child: {:?}",
+            seen.keys().collect::<Vec<_>>()
+        );
+        std::env::remove_var("DEEP_EYE_PARENT_ONLY_SENTINEL");
+        let _ = client.shutdown().await;
     }
 
     struct MockServer;

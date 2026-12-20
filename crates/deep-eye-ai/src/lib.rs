@@ -328,6 +328,10 @@ impl<T: ChatTransport> LlmProvider for RetryingProvider<T> {
             if req.max_tokens.is_none() {
                 req.max_tokens = Some(self.max_tokens);
             }
+            // Never send secrets to the provider: redact every message before transport.
+            for message in &mut req.messages {
+                message.content = self.redactor.redact(&message.content);
+            }
             match self
                 .transport
                 .post_chat(&self.base_url, &self.api_key, &req, self.timeout)
@@ -529,6 +533,7 @@ mod tests {
         fail_times: usize,
         retryable: bool,
         response_text: String,
+        seen: Option<Arc<std::sync::Mutex<Vec<ChatRequest>>>>,
     }
 
     #[async_trait]
@@ -537,9 +542,12 @@ mod tests {
             &self,
             _base_url: &str,
             _api_key: &str,
-            _request: &ChatRequest,
+            request: &ChatRequest,
             _timeout: Duration,
         ) -> Result<ChatResponse, ProviderError> {
+            if let Some(seen) = &self.seen {
+                seen.lock().unwrap().push(request.clone());
+            }
             let n = self.calls.fetch_add(1, Ordering::SeqCst);
             if n < self.fail_times {
                 return Err(ProviderError {
@@ -575,6 +583,7 @@ mod tests {
             fail_times: 2,
             retryable: true,
             response_text: "ok".into(),
+            seen: None,
         };
         let provider = RetryingProvider::new(
             "orvex",
@@ -604,6 +613,7 @@ mod tests {
             fail_times: 5,
             retryable: false,
             response_text: "never".into(),
+            seen: None,
         };
         let provider = RetryingProvider::new(
             "orvex",
@@ -637,6 +647,7 @@ mod tests {
                 fail_times: 1,
                 retryable: false,
                 response_text: "never".into(),
+                seen: None,
             },
             Duration::from_millis(1),
         );
@@ -649,6 +660,7 @@ mod tests {
                 fail_times: 0,
                 retryable: false,
                 response_text: "from backup".into(),
+                seen: None,
             },
             Duration::from_millis(1),
         );
@@ -666,6 +678,43 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(resp.content, "from backup");
+    }
+
+    #[tokio::test]
+    async fn request_messages_are_redacted_before_transport() {
+        let seen = Arc::new(std::sync::Mutex::new(Vec::new()));
+        let transport = MockTransport {
+            calls: Arc::new(AtomicUsize::new(0)),
+            fail_times: 0,
+            retryable: false,
+            response_text: "ok".into(),
+            seen: Some(seen.clone()),
+        };
+        let provider = RetryingProvider::new(
+            "orvex",
+            &cfg(0),
+            "ovx_live_secretkey12345".into(),
+            transport,
+            Duration::from_millis(1),
+        );
+        provider
+            .complete(ChatRequest {
+                model: "m".into(),
+                messages: vec![
+                    ChatMessage::system("sys"),
+                    ChatMessage::user("token=ovx_live_secretkey12345 and sk-abcdef1234567890"),
+                ],
+                temperature: None,
+                max_tokens: None,
+            })
+            .await
+            .unwrap();
+        let requests = seen.lock().unwrap();
+        assert_eq!(requests.len(), 1);
+        let sent = requests[0].messages[1].content.clone();
+        assert!(!sent.contains("ovx_live_secretkey12345"), "sent: {sent}");
+        assert!(!sent.contains("sk-abcdef1234567890"), "sent: {sent}");
+        assert!(sent.contains("[REDACTED]"));
     }
 
     #[test]

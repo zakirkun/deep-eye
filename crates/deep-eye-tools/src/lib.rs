@@ -1,5 +1,7 @@
 //! Tool registry with typed schemas, policy/scope enforcement, and audit logging.
 
+pub mod schema;
+
 use async_trait::async_trait;
 use deep_eye_core::scope::ScopePolicy;
 use serde::{Deserialize, Serialize};
@@ -72,7 +74,9 @@ pub trait ToolPolicy: Send + Sync {
     fn check(&self, call: &ToolCall) -> Result<(), String>;
 }
 
-/// Enforces ScopePolicy on any argument field named "url" (or nested "url" values).
+/// Enforces ScopePolicy on every URL-like string in the tool arguments
+/// (URL-bearing keys at any depth, array elements, URLs embedded in strings).
+/// Fail closed: a URL-bearing value that is not a valid http(s) URL is rejected.
 pub struct ScopeToolPolicy {
     scope: ScopePolicy,
 }
@@ -81,41 +85,33 @@ impl ScopeToolPolicy {
     pub fn new(scope: ScopePolicy) -> Self {
         Self { scope }
     }
-}
 
-fn find_urls(value: &Value, out: &mut Vec<String>) {
-    match value {
-        Value::Object(map) => {
-            for (k, v) in map {
-                if k == "url" {
-                    if let Some(s) = v.as_str() {
-                        out.push(s.to_string());
-                    }
-                } else {
-                    find_urls(v, out);
-                }
-            }
-        }
-        Value::Array(items) => {
-            for item in items {
-                find_urls(item, out);
-            }
-        }
-        _ => {}
+    pub fn scope(&self) -> &ScopePolicy {
+        &self.scope
     }
 }
 
 impl ToolPolicy for ScopeToolPolicy {
     fn check(&self, call: &ToolCall) -> Result<(), String> {
-        let mut urls = Vec::new();
-        find_urls(&call.arguments, &mut urls);
-        for url in urls {
-            self.scope
-                .check(&url)
-                .map_err(|reason| format!("scope policy rejected {url}: {reason}"))?;
-        }
-        Ok(())
+        check_scope(&self.scope, &call.arguments)
     }
+}
+
+/// Scope-check every URL-like argument. Only http/https is accepted for URL-like
+/// values; malformed URLs are rejected rather than ignored.
+pub fn check_scope(scope: &ScopePolicy, arguments: &Value) -> Result<(), String> {
+    for url in schema::extract_urls(arguments) {
+        let parsed = reqwest::Url::parse(&url).map_err(|e| format!("invalid URL {url}: {e}"))?;
+        if !matches!(parsed.scheme(), "http" | "https") {
+            return Err(format!(
+                "unsupported scheme for {url}: only http/https allowed"
+            ));
+        }
+        scope
+            .check(&url)
+            .map_err(|reason| format!("scope policy rejected {url}: {reason}"))?;
+    }
+    Ok(())
 }
 
 /// Policy that denies tools not listed in an allowlist.
@@ -239,27 +235,12 @@ impl ToolRegistry {
         self.tools.keys().cloned().collect()
     }
 
-    /// Validate arguments against the tool's declared required fields.
+    /// Validate arguments against the tool's declared JSON-Schema subset.
     fn validate_args(spec: &ToolSpec, args: &Value) -> Result<(), ToolError> {
-        let Some(obj) = args.as_object() else {
-            return Err(ToolError::InvalidArgs {
-                tool: spec.name.clone(),
-                reason: "arguments must be a JSON object".into(),
-            });
-        };
-        if let Some(required) = spec.input_schema.get("required").and_then(|v| v.as_array()) {
-            for field in required {
-                if let Some(fname) = field.as_str() {
-                    if !obj.contains_key(fname) {
-                        return Err(ToolError::InvalidArgs {
-                            tool: spec.name.clone(),
-                            reason: format!("missing required field '{fname}'"),
-                        });
-                    }
-                }
-            }
-        }
-        Ok(())
+        schema::validate(&spec.input_schema, args).map_err(|reason| ToolError::InvalidArgs {
+            tool: spec.name.clone(),
+            reason,
+        })
     }
 
     pub async fn call(&self, session_id: &str, call: ToolCall) -> Result<ToolOutput, ToolError> {
@@ -345,20 +326,51 @@ impl ToolRegistry {
     }
 }
 
-/// Built-in tool: HTTP GET, scope-checked through the registry policy.
+/// Built-in tool: HTTP GET with execution-boundary scope enforcement.
+///
+/// Redirects are never followed automatically: each `Location` hop is parsed,
+/// scope-checked, and only then requested, capped at [`MAX_REDIRECT_HOPS`].
 pub struct HttpGetTool {
     client: reqwest::Client,
+    scope: Option<ScopePolicy>,
     dry_run: bool,
 }
 
+/// Maximum redirect hops followed, each re-validated against scope.
+pub const MAX_REDIRECT_HOPS: usize = 5;
+
 impl HttpGetTool {
+    /// Dry-run-only constructor with no scope (never sends traffic).
     pub fn new(dry_run: bool) -> Self {
+        Self::with_scope(None, dry_run)
+    }
+
+    /// Scope-enforcing constructor: every hop URL is checked before connecting.
+    pub fn scoped(scope: ScopePolicy) -> Self {
+        Self::with_scope(Some(scope), false)
+    }
+
+    pub fn with_scope(scope: Option<ScopePolicy>, dry_run: bool) -> Self {
         Self {
             client: reqwest::Client::builder()
                 .user_agent("deep-eye-rust/0.1")
+                .redirect(reqwest::redirect::Policy::none())
                 .build()
                 .expect("http client"),
+            scope,
             dry_run,
+        }
+    }
+
+    /// Check one hop URL against scope. Without a scope, only dry-run is safe.
+    fn guard(&self, url: &str) -> Result<(), ToolError> {
+        match &self.scope {
+            Some(scope) => check_scope(scope, &json!({ "url": url }))
+                .map_err(|reason| ToolError::Denied { reason }),
+            None if self.dry_run => Ok(()),
+            None => Err(ToolError::Denied {
+                reason: "http_get: no scope policy configured".into(),
+            }),
         }
     }
 }
@@ -389,42 +401,76 @@ impl Tool for HttpGetTool {
                 tool: "http_get".into(),
                 reason: "url must be a string".into(),
             })?;
+        self.guard(url)?;
         if self.dry_run {
             return Ok(ToolOutput::success(
                 format!("dry-run: would GET {url}"),
                 json!({"url": url, "dry_run": true}),
             ));
         }
-        let resp = self
-            .client
-            .get(url)
-            .timeout(std::time::Duration::from_secs(20))
-            .send()
-            .await
-            .map_err(|e| ToolError::Execution(format!("request failed: {e}")))?;
-        let status = resp.status().as_u16();
-        let headers: BTreeMap<String, String> = resp
-            .headers()
-            .iter()
-            .filter_map(|(k, v)| Some((k.to_string(), v.to_str().ok()?.to_string())))
-            .collect();
-        let body = resp.text().await.unwrap_or_default();
+        let mut current = url.to_string();
+        let mut hops = 0usize;
+        let (status, headers, body, final_url) = loop {
+            let resp = self
+                .client
+                .get(&current)
+                .timeout(std::time::Duration::from_secs(20))
+                .send()
+                .await
+                .map_err(|e| ToolError::Execution(format!("request failed: {e}")))?;
+            let status = resp.status();
+            if status.is_redirection() {
+                let Some(location) = resp
+                    .headers()
+                    .get(reqwest::header::LOCATION)
+                    .and_then(|v| v.to_str().ok())
+                else {
+                    break (status.as_u16(), BTreeMap::new(), String::new(), current);
+                };
+                // Resolve relative Location against the current hop, then re-check scope.
+                let base = reqwest::Url::parse(&current)
+                    .map_err(|e| ToolError::Execution(format!("bad URL {current}: {e}")))?;
+                let next = base
+                    .join(location)
+                    .map_err(|e| ToolError::Denied {
+                        reason: format!("invalid redirect target {location:?}: {e}"),
+                    })?
+                    .to_string();
+                hops += 1;
+                if hops > MAX_REDIRECT_HOPS {
+                    return Err(ToolError::Denied {
+                        reason: format!("too many redirects (>{MAX_REDIRECT_HOPS})"),
+                    });
+                }
+                self.guard(&next)?;
+                current = next;
+                continue;
+            }
+            let headers: BTreeMap<String, String> = resp
+                .headers()
+                .iter()
+                .filter_map(|(k, v)| Some((k.to_string(), v.to_str().ok()?.to_string())))
+                .collect();
+            let code = status.as_u16();
+            let body = resp.text().await.unwrap_or_default();
+            break (code, headers, body, current);
+        };
         let preview: String = body.chars().take(2048).collect();
         let mut findings = Vec::new();
         if status >= 500 {
             findings.push(deep_eye_core::memory::Finding {
-                id: format!("http-{status}-{url}"),
+                id: format!("http-{status}-{final_url}"),
                 severity: "info".into(),
                 kind: "http_error_status".into(),
-                url: url.to_string(),
+                url: final_url.clone(),
                 parameter: None,
                 evidence: format!("HTTP {status}"),
                 created_at: Some(chrono::Utc::now()),
             });
         }
         let mut out = ToolOutput::success(
-            format!("GET {url} -> {status} ({} bytes)", body.len()),
-            json!({"url": url, "status": status, "headers": headers, "body_preview": preview}),
+            format!("GET {final_url} -> {status} ({} bytes)", body.len()),
+            json!({"url": final_url, "status": status, "headers": headers, "body_preview": preview}),
         );
         out.findings = findings;
         Ok(out)
@@ -496,6 +542,133 @@ mod tests {
             ..Default::default()
         })
         .unwrap()
+    }
+
+    fn local_scope() -> ScopePolicy {
+        ScopePolicy::from_config(&ScopeConfig {
+            enabled: true,
+            allowed_hosts: vec!["127.0.0.1".into()],
+            allow_private_networks: true,
+            ..Default::default()
+        })
+        .unwrap()
+    }
+
+    /// Serve one redirect per connection, counting requests.
+    async fn redirect_server(location: &'static str) -> (u16, Arc<std::sync::atomic::AtomicUsize>) {
+        use std::sync::atomic::{AtomicUsize, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+        let hits = Arc::new(AtomicUsize::new(0));
+        let counter = hits.clone();
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let port = listener.local_addr().unwrap().port();
+        tokio::spawn(async move {
+            loop {
+                let Ok((mut sock, _)) = listener.accept().await else {
+                    return;
+                };
+                let n = counter.fetch_add(1, Ordering::SeqCst);
+                let mut buf = [0u8; 1024];
+                let _ = sock.read(&mut buf).await;
+                // Redirect once, then serve a final 200.
+                let resp = if n == 0 {
+                    format!(
+                        "HTTP/1.1 302 Found\r\nLocation: {location}\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
+                    )
+                } else {
+                    "HTTP/1.1 200 OK\r\nContent-Length: 2\r\nConnection: close\r\n\r\nok"
+                        .to_string()
+                };
+                let _ = sock.write_all(resp.as_bytes()).await;
+                let _ = sock.shutdown().await;
+            }
+        });
+        (port, hits)
+    }
+
+    #[tokio::test]
+    async fn redirect_to_metadata_endpoint_is_denied_and_not_followed() {
+        use std::sync::atomic::Ordering;
+        let (port, hits) = redirect_server("http://169.254.169.254/latest/meta-data/").await;
+        let tool = HttpGetTool::scoped(local_scope());
+        let err = tool
+            .execute(json!({"url": format!("http://127.0.0.1:{port}/")}))
+            .await
+            .unwrap_err();
+        match err {
+            ToolError::Denied { reason } => assert!(reason.contains("169.254.169.254"), "{reason}"),
+            other => panic!("expected denial, got {other:?}"),
+        }
+        assert_eq!(
+            hits.load(Ordering::SeqCst),
+            1,
+            "redirect must not be followed"
+        );
+    }
+
+    #[tokio::test]
+    async fn redirect_within_scope_is_followed() {
+        let (port, hits) = redirect_server("/final").await;
+        let tool = HttpGetTool::scoped(local_scope());
+        let out = tool
+            .execute(json!({"url": format!("http://127.0.0.1:{port}/")}))
+            .await
+            .unwrap();
+        assert!(out.ok);
+        assert_eq!(out.data["status"], 200);
+        assert_eq!(hits.load(std::sync::atomic::Ordering::SeqCst), 2);
+    }
+
+    #[tokio::test]
+    async fn http_get_without_scope_denies_non_dry_run() {
+        let tool = HttpGetTool::with_scope(None, false);
+        let err = tool
+            .execute(json!({"url": "https://target.example/"}))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, ToolError::Denied { .. }));
+    }
+
+    #[test]
+    fn scope_checks_urls_in_any_key_array_or_embedded() {
+        let scope = scope();
+        // Nested / non-"url" keys are still checked.
+        let err = check_scope(&scope, &json!({"href": "https://evil.example/"})).unwrap_err();
+        assert!(err.contains("not in allowed_hosts"), "{err}");
+        let err = check_scope(
+            &scope,
+            &json!({"items": [{"endpoint": "https://evil.example/x"}]}),
+        )
+        .unwrap_err();
+        assert!(err.contains("evil.example"));
+        let err =
+            check_scope(&scope, &json!({"payload": "next=https://evil.example/cb"})).unwrap_err();
+        assert!(err.contains("evil.example"));
+        // Malformed URL-bearing value fails closed.
+        assert!(check_scope(&scope, &json!({"url": "not a url"})).is_err());
+        // Non-http(s) scheme rejected even if host would pass.
+        assert!(check_scope(&scope, &json!({"url": "ftp://target.example/"})).is_err());
+        // In-scope passes.
+        check_scope(&scope, &json!({"url": "https://target.example/api"})).unwrap();
+    }
+
+    #[test]
+    fn registry_rejects_extra_fields_and_wrong_types() {
+        let spec = ToolSpec {
+            name: "t".into(),
+            description: String::new(),
+            input_schema: json!({
+                "type": "object",
+                "properties": {"url": {"type": "string"}},
+                "required": ["url"],
+                "additionalProperties": false
+            }),
+            timeout_secs: 1,
+        };
+        assert!(ToolRegistry::validate_args(&spec, &json!({"url": "x", "extra": 1})).is_err());
+        assert!(ToolRegistry::validate_args(&spec, &json!({"url": 5})).is_err());
+        assert!(ToolRegistry::validate_args(&spec, &json!({})).is_err());
+        assert!(ToolRegistry::validate_args(&spec, &json!({"url": "x"})).is_ok());
     }
 
     #[tokio::test]
