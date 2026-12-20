@@ -136,6 +136,12 @@ pub struct ScannerConfig {
     pub verify_ssl: bool,
     #[serde(default)]
     pub max_urls: u32,
+    #[serde(default)]
+    pub proxy: Option<String>,
+    #[serde(default)]
+    pub custom_headers: BTreeMap<String, String>,
+    #[serde(default)]
+    pub cookies: BTreeMap<String, String>,
 }
 
 fn default_threads() -> u16 {
@@ -157,6 +163,9 @@ impl Default for ScannerConfig {
             timeout_secs: 10,
             verify_ssl: true,
             max_urls: 200,
+            proxy: None,
+            custom_headers: BTreeMap::new(),
+            cookies: BTreeMap::new(),
         }
     }
 }

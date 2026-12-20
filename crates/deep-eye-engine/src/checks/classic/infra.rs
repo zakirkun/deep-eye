@@ -258,8 +258,8 @@ pub fn parse_open_port_finding(host: &str, port: u16, banner: Option<&str>) -> V
     v
 }
 
-/// Pure TCP connect helper used only by tests/opt-in local checks; container runtime
-/// is the sanctioned path for real scans.
+/// Pure TCP connect helper: returns `Some(banner)` (possibly empty) when the port accepts
+/// a connection, `None` when closed. Container runtime is the sanctioned path for real scans.
 pub fn probe_tcp(host: &str, port: u16, timeout: Duration) -> Option<String> {
     let addr = format!("{host}:{port}");
     let sock = addr.to_socket_addrs().ok()?.next()?;

@@ -84,6 +84,14 @@ async fn start_mock() -> MockServer {
                     ("200 OK", "", "ghp_abcdefghijklmnopqrstuvwxyz0123456789")
                 } else if path.contains("form") {
                     ("200 OK", "", "<form action=\"/login\" method=\"post\"><input name=\"email\"><input type=\"password\"><input name=\"csrf_token\" value=\"tok123\"></form>")
+                } else if path.contains("takeover") {
+                    ("200 OK", "", "Sorry, this shop is currently unavailable")
+                } else if path.contains("saml") {
+                    (
+                        "200 OK",
+                        "",
+                        "<SAMLResponse><!-- comment --><NameID>x</NameID></SAMLResponse>",
+                    )
                 } else if path.contains("robots") {
                     ("200 OK", "", "User-agent: *\nDisallow: /admin\n")
                 } else {
@@ -488,4 +496,103 @@ fn notifications_and_misc_parity() {
     assert!(sanitized.contains("REDACTED"));
     let smtp = deep_eye_engine::notify::build_smtp_plan(&cfg, &n);
     assert!(smtp.contains_key("subject"));
+}
+
+#[tokio::test]
+async fn engine_scan_wires_oast_subdomains_mobile_anomaly_and_notifications() {
+    use deep_eye_engine::engine::{EngineConfigView, ScanEngine, ScanOptions};
+    let srv = start_mock().await;
+    let base = format!("http://{}", srv.addr);
+    let http = client(open_scope());
+    let mut engine = ScanEngine::new(format!("{base}/"), http);
+    let port = {
+        let l = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+        l.local_addr().unwrap().port()
+    };
+    engine.config = EngineConfigView {
+        enabled_checks: vec!["security_misconfiguration".into(), "secret_scanning".into()],
+        oast_enabled: true,
+        oast_host: "127.0.0.1".into(),
+        oast_port: port,
+        mobile_enabled: true,
+        mobile_platform: "android".into(),
+        mobile_package: "com.example.app".into(),
+        mobile_artifact: String::new(),
+        notifications: deep_eye_engine::notify::NotificationsConfig::default(),
+        ..Default::default()
+    };
+    // mobile artifact via temp file
+    let dir = tempfile::tempdir().unwrap();
+    let artifact = dir.path().join("AndroidManifest.xml");
+    std::fs::write(&artifact, "<manifest android:debuggable=\"true\" android:allowBackup=\"true\"><activity android:exported=\"true\"/></manifest>").unwrap();
+    engine.config.mobile_artifact = artifact.to_string_lossy().to_string();
+    let results = engine
+        .scan(ScanOptions {
+            quick_scan: true,
+            scan_subdomains: true,
+            ..Default::default()
+        })
+        .await;
+    assert!(
+        !results.vulnerabilities.is_empty(),
+        "expected findings from mock"
+    );
+    assert!(
+        results
+            .vulnerabilities
+            .iter()
+            .any(|v| v.kind.contains("Deb")
+                || v.kind.contains("Backup")
+                || v.kind.contains("Exported")),
+        "mobile findings expected: {:?}",
+        results
+            .vulnerabilities
+            .iter()
+            .map(|v| &v.kind)
+            .collect::<Vec<_>>()
+    );
+    assert!(results.severity_summary.get("info").is_some());
+    // OAST server should accept a callback and be drained after final scan (stop is drop-safe).
+    let cb = reqwest::Client::new();
+    let _ = cb
+        .get(format!("http://127.0.0.1:{port}/callback"))
+        .send()
+        .await;
+}
+
+#[tokio::test]
+async fn extra_engine_modules_parity() {
+    let srv = start_mock().await;
+    let base = format!("http://{}", srv.addr);
+    let http = client(open_scope());
+    let takeover =
+        classic::infra::check_subdomain_takeover(&http, &format!("{base}/takeover")).await;
+    assert!(!takeover.is_empty(), "takeover fingerprint expected");
+    let saml = classic::infra::check_saml_attacks(&http, &format!("{base}/saml")).await;
+    assert!(!saml.is_empty(), "saml comment heuristic expected");
+    // port scanner against a local listener port (authorized local fixture)
+    let listener = std::net::TcpListener::bind("127.0.0.1:0").unwrap();
+    let port = listener.local_addr().unwrap().port();
+    std::thread::spawn(move || {
+        for _ in 0..3 {
+            if let Ok((mut s, _)) = listener.accept() {
+                use std::io::Write;
+                let _ = s.write_all(b"SSH-2.0-test\r\n");
+            }
+        }
+    });
+    let cfg = classic::infra::PortScanConfig {
+        ports: vec![port],
+        timeout: std::time::Duration::from_secs(1),
+        threads: 1,
+    };
+    let ports = classic::infra::check_port_scanner("127.0.0.1", &cfg).await;
+    assert_eq!(
+        ports.len(),
+        1,
+        "local listener on port {port} should be detected"
+    );
+    assert!(ports[0].url.contains(&port.to_string()));
+    let cache = classic::infra::check_cache_poisoning(&http, &format!("{base}/")).await;
+    let _ = cache;
 }

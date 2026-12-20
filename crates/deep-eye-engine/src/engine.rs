@@ -6,7 +6,7 @@ use crate::ai::{self, BountyConfig, PayloadConfig, TriageConfig};
 use crate::checks::{builtin, classic, feature};
 use crate::crawl::{self, CrawlConfig};
 use crate::diff::{dedupe_findings, filter_retest_new};
-use crate::findings::{ScanResultBundle, Severity, Vuln};
+use crate::findings::{ScanResultBundle, Severity, Vuln, VulnVec};
 use crate::formats::{self, ExportOptions};
 use crate::http::{HttpClient, HttpConfig};
 use crate::pipeline;
@@ -74,6 +74,13 @@ pub struct EngineConfigView {
     pub port_scanner_enabled: bool,
     pub port_scanner_ports: Vec<u16>,
     pub mobile_enabled: bool,
+    pub passive_mode: bool,
+    pub experimental_enabled: bool,
+    pub notifications: crate::notify::NotificationsConfig,
+    pub rate_limit_rps: f64,
+    pub proxy: Option<String>,
+    pub custom_headers: BTreeMap<String, String>,
+    pub cookies: BTreeMap<String, String>,
     pub mobile_platform: String,
     pub mobile_package: String,
     pub mobile_artifact: String,
@@ -145,11 +152,12 @@ pub struct AuthSessionConfigView {
 
 /// Parse `AppConfig` from core into engine config view with safe defaults.
 pub fn config_view_from_app(cfg: &AppConfig) -> EngineConfigView {
-    let mut v = EngineConfigView::default();
-    // Re-read the full YAML in the caller when engine runs via CLI; AppConfig holds the
-    // strong-typed subset. We expose this as a starting point so Rust tests/CLI can build
-    // config views explicitly.
-    let _ = cfg;
+    let mut v = EngineConfigView {
+        proxy: cfg.scanner.proxy.clone(),
+        custom_headers: cfg.scanner.custom_headers.clone(),
+        cookies: cfg.scanner.cookies.clone(),
+        ..Default::default()
+    };
     v.enabled_checks = default_enabled_checks();
     v.reporting_dedupe = true;
     v.secrets_enabled = true;
@@ -182,6 +190,9 @@ pub fn config_view_from_app(cfg: &AppConfig) -> EngineConfigView {
     v.oast_enabled = false;
     v.openapi_enabled = false;
     v.ai_planner_enabled = false;
+    v.passive_mode = false;
+    v.experimental_enabled = false;
+    v.rate_limit_rps = 10.0;
     v
 }
 
@@ -250,6 +261,9 @@ impl ScanEngine {
             timeout: std::time::Duration::from_secs(app.scanner.timeout_secs.max(1)),
             verify_ssl: app.scanner.verify_ssl,
             max_response_size: app.scanner.max_urls.max(1) as usize * 1024 * 1024,
+            proxy: app.scanner.proxy.clone(),
+            custom_headers: app.scanner.custom_headers.clone(),
+            cookies: app.scanner.cookies.clone(),
             ..Default::default()
         };
         let http = HttpClient::new(hc, Some(scope.clone())).map_err(|e| e.to_string())?;
@@ -300,6 +314,39 @@ impl ScanEngine {
             .ok()
             .or_else(|| self.scope.clone());
 
+        // Optional OAST callback server for the scan lifetime.
+        let mut oast: Option<pipeline::OastServer> = None;
+        if self.config.oast_enabled {
+            let mut srv = pipeline::OastServer::new(pipeline::OastConfig {
+                enabled: true,
+                host: self.config.oast_host.clone(),
+                port: self.config.oast_port,
+            });
+            if srv.start().is_ok() {
+                oast = Some(srv);
+            }
+        }
+
+        // Optional auth-session role application (cookies/headers for authenticated scans).
+        if self.config.auth_session.enabled && !self.config.auth_session.store_path.is_empty() {
+            let mut store =
+                pipeline::AuthSessionStore::load_from_file(&self.config.auth_session.store_path);
+            let role_name = if self.config.auth_session.default_role.is_empty() {
+                "default"
+            } else {
+                &self.config.auth_session.default_role
+            };
+            let applied = store.apply_role(role_name).cloned();
+            if let Ok(auth) = applied {
+                for (k, val) in &auth.cookies {
+                    self.http.set_header("Cookie", &format!("{k}={val}"));
+                }
+                for (k, val) in &auth.headers {
+                    self.http.set_header(k, val);
+                }
+            }
+        }
+
         // Phase 1: recon (optional)
         let mut recon_summary = String::new();
         if opts.enable_recon || !self.config.recon.enabled_modules.is_empty() {
@@ -312,10 +359,17 @@ impl ScanEngine {
                 },
             )
             .await;
+            let mut subdomains = r.subdomains.clone();
+            if opts.scan_subdomains && subdomains.is_empty() {
+                let domain = crate::recon::extract_domain(&self.target_url);
+                subdomains =
+                    pipeline::discover_subdomains_by_dns(&domain, crate::recon::COMMON_SUBDOMAINS)
+                        .await;
+            }
             recon_summary = format!(
                 "tech={} subdomains={}",
                 r.technologies.join(","),
-                r.subdomains.len()
+                subdomains.len()
             );
             bundle.reconnaissance = Some(serde_json::to_value(&r).unwrap_or(Value::Null));
         }
@@ -387,6 +441,16 @@ impl ScanEngine {
 
         // Phase 3: per-URL scanning
         let mut findings: Vec<Vuln> = Vec::new();
+        if self.config.mobile_enabled && !self.config.mobile_artifact.is_empty() {
+            if let Ok(text) = std::fs::read_to_string(&self.config.mobile_artifact) {
+                findings.extend(classic::mobile::scan_mobile_text(
+                    &text,
+                    &self.config.mobile_platform,
+                    &self.config.mobile_package,
+                ));
+            }
+        }
+        let mut anomaly = classic::infra::AnomalyDetector::default();
         let templates: Vec<Template> = if self.config.templates_enabled {
             templates::load_templates(&self.config.template_directories, None, None)
         } else {
@@ -427,6 +491,15 @@ impl ScanEngine {
             {
                 continue;
             }
+            anomaly.record(initial.duration_ms as f64, initial.body_bytes);
+            if let Some(mut finding) =
+                anomaly.detect_finding(url, initial.duration_ms as f64, initial.body_bytes, 1.5)
+            {
+                finding
+                    .extra
+                    .insert("module".into(), serde_json::json!("ml_detection"));
+                findings.push(finding);
+            }
             let forms = extract_forms(&body);
             let ctx = builtin::ScanContext {
                 url: url.clone(),
@@ -455,6 +528,7 @@ impl ScanEngine {
                     &templates,
                     &plugins_list,
                     &secrets_cfg,
+                    self.config.passive_mode,
                 )
                 .await,
             );
@@ -498,6 +572,28 @@ impl ScanEngine {
         if self.config.reporting_dedupe {
             findings = dedupe_findings(findings, true);
         }
+        if self.config.bug_bounty.enabled {
+            if let Some(provider) = &self.llm {
+                let bounty_cfg = make_bounty_config(&self.config.bug_bounty);
+                ai::generate_bounty_reports(provider, &mut findings, &bounty_cfg).await;
+            }
+        }
+        if self.config.notifications.enabled {
+            let note = crate::notify::ScanNotification::from_findings(&self.target_url, &findings);
+            let _ = crate::notify::send_notifications(&self.config.notifications, &note).await;
+        }
+        if let Some(srv) = &oast {
+            let callbacks = srv.callbacks();
+            for cb in callbacks {
+                findings.push(Vuln::new(
+                    "OAST Callback Received",
+                    "high",
+                    self.target_url.clone(),
+                    format!("{} {} from {}", cb.method, cb.path, cb.source_ip),
+                    "Out-of-band interaction confirms server-side request/execution; triage the originating injection.",
+                ));
+            }
+        }
         bundle.vulnerabilities = findings;
         bundle.severity_summary = bundle.severity_summary();
         bundle.end_time = Some(deep_eye_core::timeutil::Timestamp::now().to_rfc3339());
@@ -519,6 +615,7 @@ impl ScanEngine {
         bundle
     }
 
+    #[allow(clippy::too_many_arguments)]
     async fn scan_url(
         &self,
         url: &str,
@@ -527,7 +624,8 @@ impl ScanEngine {
         templates: &[Template],
         plugins_list: &[plugins::DeclarativePlugin],
         secrets_cfg: &SecretsConfig,
-    ) -> Vec<Vuln> {
+        passive: bool,
+    ) -> VulnVec {
         let mut out = Vec::new();
         let checks: std::collections::HashSet<&str> = self
             .config
@@ -535,7 +633,29 @@ impl ScanEngine {
             .iter()
             .map(|s| s.as_str())
             .collect();
-        let has = |k: &str| checks.contains(k);
+        let passive_ok = [
+            "security_misconfiguration",
+            "information_disclosure",
+            "sensitive_data_exposure",
+            "secret_scanning",
+            "waf_fingerprint",
+            "cloud_misconfig",
+            "supply_chain_js",
+            "cors_csp",
+            "cors_misconfiguration",
+            "broken_authentication",
+            "jwt_vulnerabilities",
+            "jwt_deep",
+            "graphql_deep",
+            "directory_bruteforce",
+            "subdomain_takeover",
+            "saml_attacks",
+            "cache_poisoning",
+            "openapi",
+            "api_security",
+            "authentication",
+        ];
+        let has = |k: &str| checks.contains(k) && (!passive || passive_ok.contains(&k));
 
         // Built-in checks
         if has("sql_injection") {

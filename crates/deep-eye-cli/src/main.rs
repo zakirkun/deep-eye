@@ -1068,6 +1068,50 @@ fn apply_engine_view_from_yaml(view: &mut EngineConfigView, value: &deep_eye_cor
             view.stored_xss_marker = m.to_string();
         }
     }
+    if let Some(r) = value.get("rate_limiting") {
+        if let Some(rps) = r.get("requests_per_second").and_then(|v| v.as_f64()) {
+            view.rate_limit_rps = rps;
+        }
+    }
+    if let Some(p) = value.get("passive_mode") {
+        if let Some(b) = p.get("enabled").and_then(|v| v.as_bool()) {
+            view.passive_mode = b;
+        }
+    }
+    if let Some(e) = value.get("experimental") {
+        if let Some(b) = e.get("enabled").and_then(|v| v.as_bool()) {
+            view.experimental_enabled = b;
+        }
+    }
+    if let Some(n) = value.get("notifications") {
+        if let Ok(cfg) = serde_json::from_value::<deep_eye_engine::notify::NotificationsConfig>(
+            serde_json::to_value(n).unwrap_or(serde_json::Value::Null),
+        ) {
+            view.notifications = cfg;
+        }
+    }
+    if let Some(m) = value.get("mobile") {
+        if let Some(b) = m.get("enabled").and_then(|v| v.as_bool()) {
+            view.mobile_enabled = b;
+        }
+        if let Some(pl) = m.get("platform").and_then(|v| v.as_str()) {
+            view.mobile_platform = pl.to_string();
+        }
+        if let Some(pkg) = m
+            .get("package_name")
+            .or_else(|| m.get("package"))
+            .and_then(|v| v.as_str())
+        {
+            view.mobile_package = pkg.to_string();
+        }
+        if let Some(a) = m
+            .get("artifact_path")
+            .or_else(|| m.get("artifact"))
+            .and_then(|v| v.as_str())
+        {
+            view.mobile_artifact = a.to_string();
+        }
+    }
     if let Some(r) = value.get("reconnaissance") {
         if let Some(m) = r.get("enabled_modules").and_then(|v| v.as_sequence()) {
             view.recon.enabled_modules = m

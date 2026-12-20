@@ -174,3 +174,6 @@ impl ScanResultBundle {
         out
     }
 }
+
+/// Convenience alias used by engine helpers.
+pub type VulnVec = Vec<Vuln>;

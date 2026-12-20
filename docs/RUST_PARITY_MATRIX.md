@@ -36,7 +36,7 @@ Extra Rust subcommands: `onboard`, `agent`, `mcp` (serve/servers/tools/call), `s
 | `scanner` | `deep-eye-engine/src/engine.rs` (`EngineConfigView`) | Implemented |
 | `vulnerability_scanner` | `checks/*` dispatch in engine | Implemented |
 | `websocket` | `checks/feature/web.rs` + `classic/web.rs` | Implemented |
-| `ml_detection` | `checks/classic/infra.rs` `AnomalyDetector` | Implemented (pure Rust heuristic) |
+| `ml_detection` | `checks/classic/infra.rs` `AnomalyDetector`, wired in `engine.rs` per-URL | Implemented (pure Rust heuristic, engine-wired) |
 | `osint` | `recon/mod.rs` passive OSINT subset | Partial (no HIBP key integration; passive only) |
 | `payload_obfuscation` | `ai/mod.rs` `obfuscate_payload` all techniques | Implemented |
 | `api_security` | `checks/classic/web.rs` `check_api_security` | Implemented |
@@ -47,7 +47,7 @@ Extra Rust subcommands: `onboard`, `agent`, `mcp` (serve/servers/tools/call), `s
 | `reconnaissance` | `recon/mod.rs` + engine recon phase | Implemented |
 | `reporting` | `formats/mod.rs` + engine export | Implemented |
 | `openapi` | `pipeline/openapi.rs` + engine seed | Implemented |
-| `auth_session` | `pipeline/mod.rs` `AuthSessionStore` | Implemented |
+| `auth_session` | `pipeline/mod.rs` + engine applies role cookies/headers before scan | Implemented |
 | `ai_planner` | `ai/mod.rs` `plan_with_ai`/`plan_without_ai` | Implemented |
 | `evidence_summary` | `ai/mod.rs` `summarize_evidence` | Implemented |
 | `fp_replay` | `ai/mod.rs` `fp_replay` (ordered AFTER AI triage) | Implemented |
@@ -59,23 +59,23 @@ Extra Rust subcommands: `onboard`, `agent`, `mcp` (serve/servers/tools/call), `s
 | `ai_triage` | `ai/mod.rs` `triage_vulnerabilities` | Implemented |
 | `bug_bounty` | `ai/mod.rs` `generate_bounty_reports` | Implemented |
 | `captcha` | `pipeline/mod.rs` `detect_captcha` + engine skip | Implemented |
-| `login_replay` | `pipeline/mod.rs` macro player (`play_login_macro`) | Implemented |
+| `login_replay` | `pipeline/mod.rs` macro player + engine auth-store application | Implemented |
 | `templates` | `templates/mod.rs` parser/loader/matcher/executor | Implemented |
 | `challenge_solver` | `pipeline/mod.rs` `detect_challenge` | Partial (detection; Playwright solve is container/browser external) |
 | `intercepting_proxy` | `pipeline/mod.rs` config/command builder | Container/external (mitmproxy process, not host-installed) |
 | `tls_evasion` | Rust uses rustls; curl_cffi impersonation not bundled | Partial (documented gap; container/manual option) |
 | `logging` | CLI tracing + `utils/logger` Python untouched | Implemented (Rust logging via tracing) |
-| `database` | JSONL/SQLite memory + offline CVE store | Implemented (checkpoint/memory path) |
-| `rate_limiting` | `http.rs` throttle + config | Implemented |
-| `proxy` | `scanner.proxy`/HttpConfig proxy | Implemented |
+| `database` | SQLite memory + JSONL audit + offline CVE schema | Partial (scan checkpoint/resume not ported) |
+| `rate_limiting` | `http.rs` throttle + `rate_limiting.requests_per_second` -> `EngineConfigView.rate_limit_rps` | Implemented |
+| `proxy` | `ScannerConfig.proxy` -> `HttpConfig.proxy` -> reqwest | Implemented |
 | `advanced` | crawl exclusions, scope, timeouts in `crawl.rs`/`http.rs` | Implemented (browser-use AI not ported) |
 | `scope` | `deep-eye-core/src/scope.rs` + engine + tools + MCP | Implemented |
 | `oast` | `pipeline/mod.rs` `OastServer` | Implemented |
-| `passive_mode` | engine honors read-only checks when set via config view | Partial (flag accepted; active checks still gated by scope) |
-| `experimental` | CVE matching seed + config view | Partial (full scrapers not ported; offline seed + schema) |
-| `mobile` | `checks/classic/mobile.rs` static/manifest/plist/ssl-pin/ai-chain | Implemented (Frida attach external, Python parity) |
+| `passive_mode` | `engine.rs` restricts dispatch to passive check allowlist when enabled | Implemented |
+| `experimental` | `EngineConfigView.experimental_enabled`; offline CVE seed/schema in `cve/mod.rs` | Partial (online NVD/OSV sync is backlog; no Rust scraper) |
+| `mobile` | `checks/classic/mobile.rs` static/manifest/plist/ssl-pin/ai-chain; engine runs artifact scan when `mobile.enabled` | Implemented (Frida attach external, Python parity) |
 | `plugin_manager` | `plugins/mod.rs` declarative JSON/YAML plugins + trait | Implemented (Rust-native plugins; Python drop-ins not executed) |
-| `notifications` | `deep-eye-engine/src/notify.rs` (Slack/Discord webhook + SMTP plan + sanitization) | Implemented (SMTP delivery plan external) |
+| `notifications` | `notify.rs` + engine sends webhooks at end of scan; SMTP plan | Implemented (SMTP delivery plan external) |
 | `secrets_scanner` | `secrets/mod.rs` patterns + entropy + whitelist | Implemented |
 | `tools` | `deep-eye-tools/src/container.rs` + `config.example.yaml` tools runtime | Container |
 
@@ -126,8 +126,8 @@ container (`deep-eye-tools::container`), host has no pentest binaries.
 | `template_engine` | `templates/mod.rs` | Implemented |
 | `openapi_ingest` | `pipeline/openapi.rs` | Implemented |
 | `recon`/`osint` | `recon/mod.rs` | Implemented (passive subset) |
-| `subdomain_scanner` | `pipeline/mod.rs` DNS discovery | Implemented |
-| `oast_server` | `pipeline/mod.rs` | Implemented |
+| `subdomain_scanner` | `pipeline/mod.rs` DNS discovery, wired when `scan_subdomains` | Implemented |
+| `oast_server` | `pipeline/mod.rs`; engine starts it when `oast.enabled` and records callbacks | Implemented |
 | `secrets_scanner` + `secret_scanning` | `secrets/mod.rs` | Implemented |
 | `cve_intelligence` | `cve/mod.rs` + `deep-eye-core::{cpe,version,tech,vuln}` | Partial (schema/correlate/seed; online scrapers not Rust) |
 | `compliance` | `compliance/mod.rs` | Implemented |
@@ -168,7 +168,9 @@ Image: `docker/kali-tools/Dockerfile` (Kali Rolling curated toolset), CI build j
 transport is represented as an explicit plan and requires an external mail relay config.
 4. `cve_intelligence` online NVD/OSV scrapers and pickle RAG: Rust has offline schema,
    correlate engine, seed entries, reference links; full online sync is backlog (P0/P1 in
-   `docs/research/IMPLEMENTATION_BACKLOG.md`).
+   `docs/research/IMPLEMENTATION_BACKLOG.md`). `experimental` key accepted, not driving new scrapers.
+8. `database` scan checkpoint/resume (`core/pentest_state_manager.py`) is not ported; memory and
+   audit persistence are.
 5. `collaboration` and `reporting/interactive_report` demo modules are library-only in Python;
    not in Rust engine path.
 6. `browser_use` AI optional mode: not ported (Playwright/browser-use are optional Python deps).

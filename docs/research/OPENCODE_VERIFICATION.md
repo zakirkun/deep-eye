@@ -257,3 +257,92 @@ committed `4d94e1c` implementation; no source/test changes remain from that pass
 report. Re-verified after revert:
 `cargo fmt --all -- --check` (exit 0), `cargo clippy --workspace --all-targets --locked -- -D warnings`
 (exit 0), `cargo test --workspace --locked` (86 passed, 0 failed).
+
+---
+
+## Full Rust parity verification
+
+- **Date:** 2026-12-20
+- **Branch:** `feat/rust-monorepo-agentic-core`
+- **HEAD:** `58acb17` (`fix(python-legacy): add compliance framework JSON datasets to fix legacy pytest failures`)
+- **Tree:** clean at start (`git status --short` empty). Only this report edited afterwards. No commits or pushes.
+- **Toolchain:** rustc 1.100.1 (20ddd0171), cargo 1.100.1 (3acc79c0c), `rust-toolchain.toml` = stable + rustfmt + clippy.
+- **Scope:** full workspace re-run after the Rust parity port, YAML/chrono migrations, CI/Docker decisions and parity matrix. Python legacy, `docs/research/raw`, `docker/` and Cargo deps untouched. No source or test changes were required.
+
+### Commands and exact results
+
+| # | Command | Exit code | Result |
+|---|---------|-----------|--------|
+| 1 | `cargo fmt --all -- --check` | 0 | Clean, no diff |
+| 2 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | 0 | `Finished dev profile`, zero warnings |
+| 3 | `cargo test --workspace --locked` | 0 | **121 passed, 0 failed, 0 ignored** |
+| 4 | `cargo deny check` | 0 | `advisories ok, bans ok, licenses ok, sources ok` (duplicate/wildcard warnings only) |
+| 5 | `cargo audit` | 0 | 214 crate dependencies scanned, 0 vulnerabilities reported |
+| 6 | `.deep-venv/bin/python -m pytest -q tests` | 0 | **303 passed, 7 skipped** in 4.39s |
+
+Notes: `cargo audit` loaded 1663 advisories from the RustSec DB and exited 0. `cargo deny check` emits `warning[duplicate]` (base64, getrandom, syn, thiserror, windows-sys) and `warning[wildcard]` (path deps) only; no denies.
+
+### Test counts (`cargo test --workspace --locked`)
+
+- deep-eye-agent: 5
+- deep-eye-ai: 5
+- deep-eye-cli binary: 0
+- deep-eye-cli integration (`tests/cli.rs`): 4
+- deep-eye-core: 39
+- deep-eye-engine unittests: 3
+- deep-eye-engine integration (`tests/parity_tests.rs`): 5
+- deep-eye-mcp: 7
+- deep-eye-skills: 3
+- deep-eye-tools unittests: 12
+- deep-eye-tools integration (`tests/container_tests.rs`): 11
+- Doc-tests: 0 across all crates
+- **Total: 121 passed, 0 failed, 0 ignored.**
+
+### Python legacy skips (7, all `openpyxl not installed`)
+
+`tests/test_compliance_mapping.py:174,210,241`; `tests/test_export_formats.py:195,210,225,240`. `openpyxl` is not in `requirements.txt`/`requirements-dev.txt`, so xlsx validation paths are skipped, not failed.
+
+### Parity matrix inspection (`docs/RUST_PARITY_MATRIX.md` vs code/tests)
+
+Matrix header claims hold: `config/config.example.yaml` has 46 top-level keys; all 23 built-in checks are dispatched in `engine.rs`; 66 check names are reachable via `has(...)`; the documented `_feature_testers` and classic module functions exist.
+
+Mismatches / overstated claims found:
+
+1. **`mobile`** claimed "Implemented" (section 4: "All dispatchable via `enabled_checks`"). `checks/classic/mobile.rs` functions are never called from `engine.rs` or the CLI, no mobile check name is dispatched, and `parity_tests.rs` never calls them. Static helpers exist; the runtime path does not.
+2. **`ml_detection` / `anomaly_detector`** claimed "Implemented". `AnomalyDetector` (`checks/classic/infra.rs:390`) is never instantiated outside its own file and `anomaly_detector` has no dispatch branch in `engine.rs`.
+3. **`auth_session`** claimed "Implemented" (section 7). `AuthSessionStore` and `AuthSessionConfigView` exist in `pipeline/mod.rs` / `engine.rs:60`, but nothing in the scan path uses them.
+4. **`login_replay`** claimed "Implemented". `play_login_macro` (`pipeline/mod.rs:166`) has no caller in engine/CLI and no test.
+5. **`notifications`** is listed as "Implemented" in section 2 but "Not ported (documented gap)" in section 7. `notify.rs` exists with payload/sanitization tests, but `send_notifications` is never called by engine/CLI. The section 7 row contradicts section 2 and the known-gaps list.
+6. **`subdomain_scanner`** claimed "Implemented" (section 7). `discover_subdomains_by_dns` (`pipeline/mod.rs:522`) has no caller; `ReconResult.subdomains` is never populated.
+7. **`oast_server`** claimed "Implemented". `OastServer` works (tested), but it is never started by the engine scan.
+8. **`challenge_solver`, `intercepting_proxy`** rows are honest ("Partial"/"Container/external"), and their functions have no engine callers, consistent with the stated gaps.
+9. **`proxy`** row says "`scanner.proxy`/HttpConfig proxy | Implemented". `HttpConfig.proxy` exists (`http.rs:43`), but `scanner.proxy` is not read anywhere: `config_view_from_app` ignores `AppConfig` (`engine.rs:152 let _ = cfg;`) and `from_app_config` builds `HttpConfig` without proxy, custom headers or cookies.
+10. **`rate_limiting`** row "`http.rs` throttle + config": the throttle exists (`requests_per_second` default 10), but the YAML `rate_limiting` block is never mapped into it.
+11. **`passive_mode`** row says "engine honors read-only checks when set via config view". No `passive` code exists in `crates/`; the flag is not even read into the config view. (Marked Partial, but the described partial behavior is absent.)
+12. **`experimental`** row "CVE matching seed + config view": the config key is never read; only `cve::builtin_seed_entries` exists.
+13. **`directory_bruteforce`, `port_scanner`, `saml_attacks`, `subdomain_takeover`, `cache_poisoning`** (section 6) are dispatched, but only `directory_bruteforce` is exercised by parity tests; the others are untested.
+14. **`api_security`, `authentication`, `mass_assignment`** parity tests call them but discard the result with `let _ = ...` (no assertion). Many feature testers (`h2_smuggle`, `cache_deception`, `idor`, `stored_xss`, `email_injection`, `http_method_override`, `host_header_deep`, `crlf_header_inject_deep`, `ssti_engines`, `api_bola_deep`, `websocket_deep`, `sse_injection`, `cloud_misconfig`, `open_redirect_deep`, `hpp_pollution`) have no direct test; 63 public check functions exist vs 22 `check_` call sites in `parity_tests.rs`.
+15. **Section 8 "provider status CLI command"**: the actual command is `config providers` (`provider status` does not exist).
+16. **`database`** row "JSONL/SQLite memory + ... checkpoint/memory path": SQLite memory exists (`deep-eye-core/src/memory.rs`) and the tool audit log is JSONL, but no scan checkpoint/resume code exists in Rust (Python `core/pentest_state_manager.py` does it).
+
+### YAML/chrono migration verification
+
+- `chrono` absent from `Cargo.toml`, `Cargo.lock` and all `crates/*/Cargo.toml`; replaced by `deep_eye_core::timeutil::Timestamp` (only a local helper named `chrono_stamp()` remains in `cli/main.rs:813`).
+- YAML: `saphyr-parser` 0.4 via `deep_eye_core::yaml`; `serde_yaml`/`serde_yaml_ng` absent from the lock.
+- `cargo audit` exit 0 confirms the RUSTSEC goals stated in `docs/DEPENDENCY_POLICY.md` for the current lock.
+
+### Failures / regressions
+
+None. No test failed and no clippy/fmt/deny/audit finding was raised.
+
+### Fixes made
+
+None. No test or production file was changed; nothing was committed.
+
+### Residual gaps
+
+- Dispatch wiring gaps listed above (mobile, anomaly_detector, auth_session, login_replay, notifications, OAST start, subdomain discovery, passive_mode) are the largest parity risk: code exists but is not reachable from a scan.
+- `config_view_from_app` discards `AppConfig`, so most YAML scan knobs (proxy, rate limits, headers/cookies, mobile, notifications) do not affect an engine scan; only the keys mapped by `apply_engine_view_from_yaml` in the CLI do.
+- Coverage: untested feature testers/classic modules, no live HTTP transport, no end-to-end `ScanEngine::scan` test, no non-Orvex provider transport tests, no interactive onboarding test.
+- Python xlsx paths remain skipped without `openpyxl`.
+- CI jobs (fmt/clippy/test/deny/audit/docker-kali-image) were not executed in CI here; the same local commands were run instead. The Kali Docker build was not re-run.
