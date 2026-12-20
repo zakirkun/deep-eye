@@ -7,7 +7,7 @@ license.workspace = true
 
 [dependencies]
 serde.workspace = true
-serde_yaml.workspace = true
+serde_yaml_ng.workspace = true
 thiserror.workspace = true
 
 [dev-dependencies]

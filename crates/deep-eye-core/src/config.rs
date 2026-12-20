@@ -33,7 +33,7 @@ pub enum ConfigError {
     #[error("I/O error: {0}")]
     Io(#[from] std::io::Error),
     #[error("YAML parse error: {0}")]
-    Yaml(#[from] serde_yaml::Error),
+    Yaml(#[from] serde_yaml_ng::Error),
     #[error("invalid configuration: {0}")]
     Invalid(String),
 }
@@ -316,15 +316,15 @@ fn expand_env_in_str(input: &str, env: &impl Fn(&str) -> Option<String>) -> Stri
 }
 
 fn expand_env_yaml(
-    value: serde_yaml::Value,
+    value: serde_yaml_ng::Value,
     env: &impl Fn(&str) -> Option<String>,
-) -> serde_yaml::Value {
+) -> serde_yaml_ng::Value {
     match value {
-        serde_yaml::Value::String(s) => serde_yaml::Value::String(expand_env_in_str(&s, env)),
-        serde_yaml::Value::Sequence(items) => serde_yaml::Value::Sequence(
+        serde_yaml_ng::Value::String(s) => serde_yaml_ng::Value::String(expand_env_in_str(&s, env)),
+        serde_yaml_ng::Value::Sequence(items) => serde_yaml_ng::Value::Sequence(
             items.into_iter().map(|v| expand_env_yaml(v, env)).collect(),
         ),
-        serde_yaml::Value::Mapping(map) => serde_yaml::Value::Mapping(
+        serde_yaml_ng::Value::Mapping(map) => serde_yaml_ng::Value::Mapping(
             map.into_iter()
                 .map(|(k, v)| (k, expand_env_yaml(v, env)))
                 .collect(),
@@ -339,9 +339,9 @@ impl AppConfig {
         yaml: &str,
         env: &impl Fn(&str) -> Option<String>,
     ) -> Result<Self, ConfigError> {
-        let raw: serde_yaml::Value = serde_yaml::from_str(yaml)?;
+        let raw: serde_yaml_ng::Value = serde_yaml_ng::from_str(yaml)?;
         let expanded = expand_env_yaml(raw, env);
-        let mut cfg: AppConfig = serde_yaml::from_value(expanded)?;
+        let mut cfg: AppConfig = serde_yaml_ng::from_value(expanded)?;
         // If base_url is still the website URL, normalize to documented API base.
         for p in cfg.ai_providers.values_mut() {
             normalize_provider_urls(p);
@@ -458,7 +458,7 @@ pub fn serialize_without_secrets(cfg: &AppConfig) -> Result<String, ConfigError>
             });
         }
     }
-    serde_yaml::to_string(&copy).map_err(ConfigError::Yaml)
+    serde_yaml_ng::to_string(&copy).map_err(ConfigError::Yaml)
 }
 
 /// Produces a valid default config for onboarding non-interactive paths.

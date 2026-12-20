@@ -1,0 +1,53 @@
+# cargo-deny policy for the Deep Eye Rust workspace.
+# See docs/DEPENDENCY_POLICY.md for rationale and local usage.
+
+[graph]
+targets = [
+  { triple = "x86_64-unknown-linux-gnu" },
+  { triple = "aarch64-unknown-linux-gnu" },
+  { triple = "x86_64-pc-windows-msvc" },
+  { triple = "x86_64-apple-darwin" },
+]
+
+[advisories]
+version = 2
+yanked = "deny"
+# Every ignore needs the RUSTSEC id and a comment naming the upstream fix.
+ignore = [
+  # chrono 0.4 is flagged unmaintained (RUSTSEC-2026-0543, chronotope/chrono#1768).
+  # Used for timestamps only; no replacement crate is a drop-in in this workspace.
+  # Remove once upstream resumes maintenance or the workspace migrates to `time`/`jiff`.
+  "RUSTSEC-2026-0543",
+]
+
+[licenses]
+version = 2
+# Only licenses actually present in `cargo metadata --locked`.
+allow = [
+  "MIT",
+  "Apache-2.0",
+  "Apache-2.0 WITH LLVM-exception",
+  "BSD-3-Clause",
+  "ISC",
+  "Unicode-3.0",
+  "Zlib",
+  # webpki-roots cert data (rustls TLS roots).
+  "CDLA-Permissive-2.0",
+]
+confidence-threshold = 0.93
+
+[bans]
+multiple-versions = "warn"
+# Workspace crates are path deps with no version; warn instead of failing on them.
+wildcards = "warn"
+# Add transitive duplicates here only when cargo-deny reports them and
+# no upgrade path exists yet.
+skip = []
+deny = []
+
+[sources]
+unknown-registry = "deny"
+unknown-git = "deny"
+allow-registry = [
+  "https://github.com/rust-lang/crates.io-index",
+]

@@ -203,7 +203,7 @@ pub fn parse_skill_file(path: &Path, require_frontmatter: bool) -> Result<Skill,
     })
 }
 
-fn split_frontmatter(raw: &str) -> Result<(Option<serde_yaml::Mapping>, String), SkillError> {
+fn split_frontmatter(raw: &str) -> Result<(Option<serde_yaml_ng::Mapping>, String), SkillError> {
     let stripped = raw.strip_prefix('\u{feff}').unwrap_or(raw);
     if let Some(rest) = stripped
         .strip_prefix("---\n")
@@ -216,7 +216,7 @@ fn split_frontmatter(raw: &str) -> Result<(Option<serde_yaml::Mapping>, String),
                 .strip_prefix("\r\n")
                 .or_else(|| after.strip_prefix('\n'))
                 .unwrap_or(after);
-            let value: serde_yaml::Value = serde_yaml::from_str(yaml_part)
+            let value: serde_yaml_ng::Value = serde_yaml_ng::from_str(yaml_part)
                 .map_err(|e| SkillError::InvalidMetadata(format!("bad YAML frontmatter: {e}")))?;
             let mapping = value.as_mapping().cloned().ok_or_else(|| {
                 SkillError::InvalidMetadata("frontmatter must be a mapping".into())
@@ -227,13 +227,13 @@ fn split_frontmatter(raw: &str) -> Result<(Option<serde_yaml::Mapping>, String),
     Ok((None, stripped.to_string()))
 }
 
-fn serde_yaml_value_to_strings(v: serde_yaml::Value) -> Vec<String> {
+fn serde_yaml_value_to_strings(v: serde_yaml_ng::Value) -> Vec<String> {
     match v {
-        serde_yaml::Value::Sequence(seq) => seq
+        serde_yaml_ng::Value::Sequence(seq) => seq
             .into_iter()
             .filter_map(|x| x.as_str().map(|s| s.to_string()))
             .collect(),
-        serde_yaml::Value::String(s) => vec![s],
+        serde_yaml_ng::Value::String(s) => vec![s],
         _ => Vec::new(),
     }
 }
