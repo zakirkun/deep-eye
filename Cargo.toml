@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
   "crates/deep-eye-core",
+  "crates/deep-eye-engine",
   "crates/deep-eye-agent",
   "crates/deep-eye-ai",
   "crates/deep-eye-tools",
@@ -31,6 +32,8 @@ tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
 url = "2"
 regex = "1"
+sha2 = "0.10"
+hex = "0.4"
 tempfile = "3"
 rusqlite = { version = "0.44", features = ["bundled"] }
 clap = { version = "4", features = ["derive"] }
