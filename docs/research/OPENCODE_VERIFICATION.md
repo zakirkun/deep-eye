@@ -356,3 +356,73 @@ login_replay, notifications, OAST start, subdomain discovery, passive_mode) and 
 `ScannerConfig` (proxy/headers/cookies) into `HttpConfig`, and updated `docs/RUST_PARITY_MATRIX.md`.
 Re-verified: `cargo fmt --all -- --check` exit 0, `cargo clippy --workspace --all-targets --locked -D warnings`
 exit 0, `cargo test --workspace --locked` 96 passed / 0 failed.
+
+## Skills, defense and module catalog verification
+
+- **Date:** 2026-12-20
+- **Branch:** `feat/rust-monorepo-agentic-core`, **HEAD:** `2746683` (`feat(catalog): register defense modules and tools, expose catalog CLI, validate skill readiness and MCP requirements`)
+- **Tree:** clean at start (`git status --porcelain` empty). Only this report edited afterwards. No commits or pushes.
+- **Scope:** verification after auto-registering `ModuleRegistry` (inventory), extended `SKILL.md` schema with readiness validation, defensive blue-team modules, agent catalog awareness, MCP skill requirement validation and skills expansion research. No production code, raw research docs, docker files, Python legacy tag or Cargo deps touched.
+
+### Commands and exact results
+
+| # | Command | Exit | Result |
+|---|---------|------|--------|
+| 1 | `cargo fmt --all -- --check` | 0 | Clean, no diff |
+| 2 | `cargo clippy --workspace --all-targets --locked -- -D warnings` | 0 | `Finished dev profile`, zero warnings |
+| 3 | `cargo test --workspace --locked` | 0 | **143 passed, 0 failed, 0 ignored** across 22 `test result:` suites |
+| 4 | `cargo deny check` | 0 | `advisories ok, bans ok, licenses ok, sources ok` |
+| 5 | `ORVEX_API_KEY=test-placeholder-ovx_0000000000000000 cargo run -q -p deep-eye-cli -- catalog skills` | 0 | 37 skills: 35 ready, 2 degraded, 0 unavailable; no panic |
+| 6 | `ORVEX_API_KEY=test-placeholder-ovx_0000000000000000 cargo run -q -p deep-eye-cli -- catalog modules` | 0 | 128 descriptors, 112 unique ids |
+
+`cargo audit` was not run in this pass (only `cargo deny check` was requested).
+
+### Skill catalog
+
+- `catalog skills` (exit 0, empty stderr) reports **37 skills**, matching `deep-eye skills list` (37 lines): 38 markdown files under `.agents/skills` minus the skipped `README.md`.
+- 16 `SKILL.md` files (10 under `defense/`) plus 21 playbook markdown files.
+- Readiness: **35 `ready`, 2 `degraded`, 0 `unavailable`**. Degraded: `soc-triage` and `threat-intel`, both `missing=[mcp:deep-eye-mcp]` with reason `MCP server/tool 'deep-eye-mcp' not configured` because `config/config.yaml` has `mcp_servers: []`. So 8/10 defense skills are ready, 2 degraded.
+
+### Module catalog
+
+- 128 descriptors: **73 check, 21 pipeline, 34 tool**; 112 unique ids.
+- **16 duplicated ids in the CLI binary:** each `container_*` tool is registered twice, once by `kali_tool!` in `crates/deep-eye-engine/src/modules.rs` and once by `register_module!` in `crates/deep-eye-tools/src/container.rs`, because the CLI links both crates.
+- `ids()` deduplicates so consumers are unaffected, but the drift tests (`crates/deep-eye-engine/tests/modules_registry.rs`, `crates/deep-eye-tools/tests/module_catalog.rs`) each link only one crate and assert `duplicate_ids()` is empty, so this duplication is invisible to CI.
+
+### Docs vs code
+
+Mismatches found:
+
+1. `docs/RUST_ARCHITECTURE.md` crate layout lists 7 crates and **omits `deep-eye-engine`**; the workspace has 8 (README's table lists all 8).
+2. `docs/SKILLS.md` layout table **omits `defense/`**, which holds 10 defensive skills.
+3. `docs/AGENTIC_CORE.md:3` says "Python legacy remains authoritative for scanning parity" - stale: Python was removed on this branch (commit `28d37bf`) and is preserved only at tag `legacy-python-v1.4.0`.
+4. `docs/AGENTIC_CORE.md` describes the agent prompt as catalog-aware, but `deep-eye agent` (`cmd_agent`, `crates/deep-eye-cli/src/main.rs:708`) never calls `with_catalog`/`with_modules`; only `catalog skills` uses `with_modules`. Catalog awareness is library-level only.
+5. `docs/RUST_PARITY_MATRIX.md`: `catalog` is missing from the extra-subcommands list; `notifications` is "Implemented" in section 2 (line 79) but "Not ported" in section 7 (line 138); lines 68 and 178 still reference untouched Python (`utils/logger`, "Python legacy remains untouched") after its removal; known-gap numbering is out of order (1,2,3,4,8,5,6,7).
+6. `validate_skill_mcp_requirements` (`crates/deep-eye-mcp/src/lib.rs:85`) is exercised only by its unit test; no CLI or engine caller.
+7. `docs/MODULE_REGISTRY.md`'s drift claim holds per crate, but the cross-crate duplicate registrations above escape it.
+
+Verified as matching:
+
+- `docs/MODULE_REGISTRY.md`: `register_module!` + `inventory` mechanism, listed file locations, 5 `ModuleKind` variants and the 6 capability constants all exist as documented.
+- `docs/DEFENSE_MODULES.md`: every module and the listed entry points exist (`headers`, `misconfig`, `tls` including `now`, `forensics`, `threat_intel`, `hardening`, `mappings`, `fixtures`); no network I/O in `defense/*.rs`; fixtures are synthetic (RFC 5737 ranges, example domains).
+- `docs/SKILLS.md`: frontmatter schema and readiness rules match `crates/deep-eye-skills/src/lib.rs` (all -> `ready`, some -> `degraded`, none -> `unavailable`; never rejected on readiness; `readiness_report`, `ready_skills`, `available_block_with_status`).
+- `docs/RUST_PARITY_MATRIX.md` section 11 "10 samples": exactly 10 defense `SKILL.md` files exist.
+
+Unverified: per-check details of `DEFENSE_MODULES.md` beyond spot checks, and the contents of `docs/research/SKILLS_SPEC.md` / `SKILLS_EXPANSION.md` (not compared line by line; out of the permitted edit scope).
+
+### Python and secrets
+
+- `git ls-files | grep -c '\.py$'` = **0**; `find . -name '*.py'` outside `target/`/`.git` = **0**.
+- Secret grep (`ovx_live`, `sk-`, `AKIA`, PEM private keys, `xox*`, `ghp_`) over tracked files finds only placeholders, test canaries (`ovx_live_canarysecret1234`, `ovx_live_secretkey12345`), documented examples, and `AKIAIOSFODNN7EXAMPLE`/fake `ghp_...` values in parity tests. No real credentials; `config/config.yaml` is untracked and gitignored.
+- No live target scans: tests use mock HTTP servers and fake docker scripts; nothing was pointed at a real target in this pass.
+
+### Fixes made
+
+None. No test was clearly broken: 143/143 pass.
+
+### Residual gaps
+
+- `crates/deep-eye-engine/src/defense/fixtures/stix.json` and `misp.json` are matched by `.gitignore:21` (`*.json`) and untracked, yet `fixtures.rs` `include_str!`s them: a fresh clone would fail to compile `deep-eye-engine` until they are force-added or the ignore rule is narrowed.
+- Container tool descriptors are registered twice when engine and tools are linked together.
+- The runtime catalog is not wired into the `deep-eye agent` CLI.
+- `cargo audit` not run in this pass.
