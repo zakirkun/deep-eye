@@ -1,5 +1,6 @@
 //! Tool registry with typed schemas, policy/scope enforcement, and audit logging.
 
+pub mod container;
 pub mod schema;
 
 use async_trait::async_trait;
@@ -32,6 +33,31 @@ pub struct ToolSpec {
     pub input_schema: Value,
     /// Default timeout for a single invocation.
     pub timeout_secs: u64,
+    /// Runtime marker: `host` for in-process tools, `docker-kali` for
+    /// container-backed external tools. External tools never run on the host.
+    #[serde(default = "default_runtime")]
+    pub runtime: String,
+    /// True when the tool must be executed through the Docker Kali runtime.
+    #[serde(default)]
+    pub container_backed: bool,
+}
+
+pub fn default_runtime() -> String {
+    "host".to_string()
+}
+
+impl ToolSpec {
+    pub fn host(mut self) -> Self {
+        self.runtime = "host".into();
+        self.container_backed = false;
+        self
+    }
+
+    pub fn container(mut self) -> Self {
+        self.runtime = crate::container::CONTAINER_RUNTIME.into();
+        self.container_backed = true;
+        self
+    }
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -390,6 +416,8 @@ impl Tool for HttpGetTool {
                 "required": ["url"]
             }),
             timeout_secs: 30,
+            runtime: "host".into(),
+            container_backed: false,
         }
     }
 
@@ -500,6 +528,8 @@ impl Tool for ScopeCheckTool {
                 "required": ["url"]
             }),
             timeout_secs: 5,
+            runtime: "host".into(),
+            container_backed: false,
         }
     }
 
@@ -664,6 +694,8 @@ mod tests {
                 "additionalProperties": false
             }),
             timeout_secs: 1,
+            runtime: "host".into(),
+            container_backed: false,
         };
         assert!(ToolRegistry::validate_args(&spec, &json!({"url": "x", "extra": 1})).is_err());
         assert!(ToolRegistry::validate_args(&spec, &json!({"url": 5})).is_err());

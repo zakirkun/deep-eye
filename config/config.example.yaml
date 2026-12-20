@@ -788,3 +788,18 @@ secrets_scanner:
     domains:
       - "example.com"
       - "example.org"
+
+
+# Rust CLI external pentest tools runtime (Docker Kali; host needs NO pentest binaries)
+# Build the image: scripts/build-kali-tools.sh
+tools:
+  runtime: "docker-kali"
+  container:
+    image: "deep-eye/kali-tools:latest"
+    network: "bridge"          # only none|bridge allowed; host is rejected
+    memory: "512m"
+    cpus: "1.0"
+    pids_limit: 128
+    timeout_secs: 600
+    output_cap_bytes: 262144
+    env: {}                    # explicit allowlist only

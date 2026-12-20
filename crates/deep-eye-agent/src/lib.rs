@@ -585,6 +585,8 @@ mod tests {
                 description: "returns untrusted content".into(),
                 input_schema: serde_json::json!({"type": "object"}),
                 timeout_secs: 1,
+                runtime: "host".into(),
+                container_backed: false,
             }
         }
         async fn execute(
