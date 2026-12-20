@@ -14,6 +14,7 @@ Skills are plain Markdown under `.agents/skills/`, loaded by
 | `payloads/` | Short payload packs |
 | `tools/` | Deep Eye CLI / browser |
 | `technologies/`, `frameworks/` | Cloud / framework notes |
+| `defense/` | Blue-team skills (SOC, DFIR, hunting, detection, cloud/k8s, hardening, compliance, intel, malware safety, log analysis) |
 
 ## Use
 ```bash

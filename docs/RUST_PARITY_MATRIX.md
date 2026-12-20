@@ -65,7 +65,7 @@ Extra Rust subcommands: `onboard`, `agent`, `mcp` (serve/servers/tools/call), `s
 | `challenge_solver` | `pipeline/mod.rs` `detect_challenge` | Partial (detection; Playwright solve is container/browser external) |
 | `intercepting_proxy` | `pipeline/mod.rs` config/command builder | Container/external (mitmproxy process, not host-installed) |
 | `tls_evasion` | Rust uses rustls; curl_cffi impersonation not bundled | Partial (documented gap; container/manual option) |
-| `logging` | CLI tracing + `utils/logger` Python untouched | Implemented (Rust logging via tracing) |
+| `logging` | CLI tracing + legacy `utils/logger` removed with the Python tree (tag `legacy-python-v1.4.0`) | Implemented (Rust logging via tracing) |
 | `database` | SQLite memory + JSONL audit + offline CVE schema | Partial (scan checkpoint/resume not ported) |
 | `rate_limiting` | `http.rs` throttle + `rate_limiting.requests_per_second` -> `EngineConfigView.rate_limit_rps` | Implemented |
 | `proxy` | `ScannerConfig.proxy` -> `HttpConfig.proxy` -> reqwest | Implemented |
@@ -175,8 +175,8 @@ transport is represented as an explicit plan and requires an external mail relay
 5. `collaboration` and `reporting/interactive_report` demo modules are library-only in Python;
    not in Rust engine path.
 6. `browser_use` AI optional mode: not ported (Playwright/browser-use are optional Python deps).
-7. Python legacy remains untouched and is frozen as reference; no delete before full parity
-   verification is accepted.
+7. Python legacy is removed from this branch and preserved at tag `legacy-python-v1.4.0`; it
+   stays frozen as reference.
 
 
 ## 11. Skills, defense and module registry (Rust extensions)

@@ -744,7 +744,31 @@ async fn cmd_agent(path: &Path, args: AgentArgs) -> Result<()> {
         _ => Arc::new(SqliteMemory::in_memory().map_err(|e| anyhow::anyhow!(e))?),
     };
     let skills = Arc::new(skills_from_config(&cfg)?);
-    let mut agent = Agent::new(llm, registry, memory, Some(skills));
+    // Runtime catalog: registered modules + host/container tools + configured MCP servers.
+    let modules = deep_eye_engine::modules::registry();
+    let tool_names = ["scope_check", "http_get"]
+        .into_iter()
+        .map(String::from)
+        .chain(
+            deep_eye_tools::container::tool_specs()
+                .into_iter()
+                .map(|s| s.name),
+        );
+    let mcp_servers: Vec<String> = cfg.mcp_servers.iter().map(|m| m.name.clone()).collect();
+    let catalog = deep_eye_skills::Catalog::new()
+        .with_tools(tool_names)
+        .with_modules(modules.ids().into_iter().map(|s| s.to_string()))
+        .with_mcp(mcp_servers, Vec::<String>::new())
+        .with_context(["http", "offline"]);
+    let mut agent = Agent::new(llm, registry, memory, Some(skills))
+        .with_catalog(catalog)
+        .with_modules(
+            modules
+                .ids()
+                .into_iter()
+                .map(|s| s.to_string())
+                .collect::<Vec<_>>(),
+        );
     agent.redactor = redactor;
     let opts = AgentOptions {
         session_id: args.session_id.unwrap_or_else(uuid_simple),

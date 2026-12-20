@@ -327,6 +327,7 @@ version = "0.1.0"
 dependencies = [
  "deep-eye-ai",
  "deep-eye-core",
+ "deep-eye-tools",
  "hex",
  "regex",
  "reqwest",

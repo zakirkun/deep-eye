@@ -19,6 +19,7 @@ reports/
 *.pdf
 *.html
 *.json
+!crates/deep-eye-engine/src/defense/fixtures/*.json
 .DS_Store
 .vscode/
 .idea/

@@ -72,6 +72,8 @@ first heading and trigger line. Invalid files are skipped with warnings.
 - `<runtime_catalog>` with MCP servers/tools, knowledge refs and context capabilities;
 - `<available_modules>` with engine module ids from the ModuleRegistry.
 
+The CLI `deep-eye agent` now builds the catalog from the ModuleRegistry, host/container
+tools and configured MCP servers and passes it via `with_catalog`/`with_modules`.
 The agent rejects tool names not present in the `ToolRegistry` before policy or
 execution, so the catalog and the executor agree. Scope policy is still checked by
 the tool registry for every call. MCP requirements declared by skills can be validated

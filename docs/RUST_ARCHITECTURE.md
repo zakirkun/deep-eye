@@ -8,6 +8,7 @@ The Python CLI (`deep_eye.py`) has been removed from this branch; legacy Python 
 ```
 crates/
 ├── deep-eye-core/    # config, scope, redaction, memory (SQLite + in-memory)
+├── deep-eye-engine/  # scan lifecycle, checks, pipeline, AI features, reports
 ├── deep-eye-ai/      # LlmProvider, OpenAI-compatible transport, Orvex, retry/failover
 ├── deep-eye-tools/   # Tool registry, schema validation, policy, audit log
 ├── deep-eye-mcp/     # JSON-RPC framing, stdio/HTTP MCP client, McpServer trait

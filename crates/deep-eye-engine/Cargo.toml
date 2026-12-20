@@ -19,4 +19,5 @@ sha2.workspace = true
 hex.workspace = true
 
 [dev-dependencies]
+deep-eye-tools = { path = "../deep-eye-tools" }
 tempfile.workspace = true

@@ -11,9 +11,6 @@ const ACTIVE_CHECK: ModuleCapability =
     ModuleCapability::NEEDS_NETWORK.union(ModuleCapability::READS_UNTRUSTED_INPUT);
 /// Check that sends no payloads (allowed in passive mode).
 const PASSIVE_CHECK: ModuleCapability = ACTIVE_CHECK.union(ModuleCapability::PASSIVE_ONLY);
-/// External binary run inside the Kali container.
-const KALI_TOOL: ModuleCapability =
-    ModuleCapability::NEEDS_CONTAINER_KALI.union(ModuleCapability::NEEDS_NETWORK);
 
 macro_rules! check {
     ($id:literal) => {
@@ -34,18 +31,6 @@ macro_rules! passive_check {
             concat!("passive check: ", $id),
             PASSIVE_CHECK,
             "deep-eye-engine"
-        );
-    };
-}
-macro_rules! kali_tool {
-    ($name:literal) => {
-        register_module!(
-            concat!("container_", $name),
-            ModuleKind::Tool,
-            concat!("Kali container tool: ", $name),
-            Some("tools.container_enabled"),
-            KALI_TOOL,
-            "deep-eye-tools"
         );
     };
 }
@@ -141,22 +126,6 @@ check!("xss");
 check!("xxe");
 
 // --- Container tools (deep-eye-tools TOOL_REGISTRY) ---
-kali_tool!("curl");
-kali_tool!("dig");
-kali_tool!("ffuf");
-kali_tool!("gobuster");
-kali_tool!("httpx");
-kali_tool!("jq");
-kali_tool!("naabu");
-kali_tool!("nikto");
-kali_tool!("nmap");
-kali_tool!("nuclei");
-kali_tool!("openssl");
-kali_tool!("sqlmap");
-kali_tool!("subfinder");
-kali_tool!("testssl");
-kali_tool!("wafw00f");
-kali_tool!("whatweb");
 
 // --- Defensive / blue-team modules (`defense/`) ---
 passive_check!("defense_headers");

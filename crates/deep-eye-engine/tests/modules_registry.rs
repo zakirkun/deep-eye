@@ -3,6 +3,9 @@
 use deep_eye_core::{ModuleCapability, ModuleKind, ModuleRegistry};
 
 fn registry() -> ModuleRegistry {
+    // Container tool descriptors live next to their implementation in deep-eye-tools;
+    // reference them so the linker keeps the registration object file in this test binary.
+    let _ = deep_eye_tools::container::TOOL_REGISTRY.len();
     deep_eye_engine::modules::registry()
 }
 
@@ -38,7 +41,11 @@ fn no_duplicate_ids() {
 #[test]
 fn container_tools_need_kali_and_network() {
     let registry = registry();
-    let tools = registry.by_kind(ModuleKind::Tool);
+    let tools: Vec<_> = registry
+        .by_kind(ModuleKind::Tool)
+        .into_iter()
+        .filter(|m| m.id.starts_with("container_"))
+        .collect();
     assert_eq!(tools.len(), 16);
     let kali = ModuleCapability::NEEDS_CONTAINER_KALI | ModuleCapability::NEEDS_NETWORK;
     for tool in tools {
@@ -154,6 +161,7 @@ fn tool_ids_match_container_registry() {
     let registered: std::collections::BTreeSet<String> = registry
         .by_kind(ModuleKind::Tool)
         .iter()
+        .filter(|m| m.id.starts_with("container_"))
         .map(|m| m.id.trim_start_matches("container_").to_string())
         .collect();
     assert_eq!(registered, tools);
