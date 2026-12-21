@@ -64,6 +64,30 @@ bounty scope, or a CTF/lab).
 | `deep-eye-skills` | `SKILL.md` discovery/parsing |
 | `deep-eye-cli` | `deep-eye` binary: scan, agent, mcp, skills, config, vulndb, tools, onboard |
 
+## Install
+
+Prebuilt binaries for Linux, macOS and Windows:
+
+```bash
+# Linux / macOS
+curl -fsSL https://github.com/zakirkun/deep-eye/releases/latest/download/install.sh | sh
+```
+
+```powershell
+# Windows (PowerShell)
+iwr -useb https://github.com/zakirkun/deep-eye/releases/latest/download/install.ps1 | iex
+```
+
+Assets per target: `deep-eye-<target>.tar.gz` (Linux/macOS) and
+`deep-eye-<target>.zip` (Windows), with `SHA256SUMS` published alongside. Both
+installers resolve `latest` through the GitHub release redirect, verify the
+checksum, and accept `DEEP_EYE_VERSION=v1.5.0` to pin a tag. Install dir:
+`~/.local/bin` (or `/usr/local/bin` when writable) on unix,
+`%LOCALAPPDATA%\Programs\deep-eye` on Windows.
+
+Release targets: `x86_64`/`aarch64` × `unknown-linux-gnu`, `apple-darwin`,
+`pc-windows-msvc`.
+
 ## Requirements
 
 - Rust stable (see `rust-toolchain.toml`), `cargo`
@@ -157,7 +181,7 @@ path.
 
 `docs/QUICKSTART.md`, `docs/CONFIGURATION.md`, `docs/ARCHITECTURE.md`,
 `docs/SCAN_FLOW.md`, `docs/MODULES.md`, `docs/SKILLS.md`, `docs/DEPENDENCY_POLICY.md`,
-`docs/RUST_PARITY_MATRIX.md`, `docs/KALI_DOCKER.md`.
+`docs/RUST_PARITY_MATRIX.md`, `docs/KALI_DOCKER.md`, `docs/RELEASE.md`.
 
 ## Legal
 

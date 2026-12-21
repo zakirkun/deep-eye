@@ -17,8 +17,8 @@ use deep_eye_engine::{formats, ScanEngine};
 use deep_eye_mcp::{McpClient, McpPermissions, StdioMcpClient};
 use deep_eye_skills::SkillLoader;
 use deep_eye_tools::{
-    AllowListPolicy, AuditLog, HttpGetTool, ScopeCheckTool, ScopeToolPolicy, ToolPolicy,
-    ToolRegistry,
+    AllowListPolicy, AuditLog, HttpGetTool, ScopeCheckTool, ScopeToolPolicy, TechDetectTool,
+    ToolPolicy, ToolRegistry,
 };
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
@@ -747,6 +747,7 @@ async fn cmd_agent(path: &Path, args: AgentArgs) -> Result<()> {
         dry_run,
     )));
     registry.register(Arc::new(ScopeCheckTool::new(scope)));
+    registry.register(Arc::new(TechDetectTool));
     let registry = Arc::new(registry);
     let memory: Arc<dyn MemoryStore> = match cfg.memory_path.as_deref() {
         Some(p) if !p.is_empty() => Arc::new(
@@ -758,7 +759,7 @@ async fn cmd_agent(path: &Path, args: AgentArgs) -> Result<()> {
     let skills = Arc::new(skills_from_config(&cfg)?);
     // Runtime catalog: registered modules + host/container tools + configured MCP servers.
     let modules = deep_eye_engine::modules::registry();
-    let tool_names = ["scope_check", "http_get"]
+    let tool_names = ["scope_check", "http_get", "tech_detect"]
         .into_iter()
         .map(String::from)
         .chain(
@@ -1531,7 +1532,7 @@ fn cmd_catalog(config_path: &Path, args: CatalogArgs) -> Result<()> {
             let cfg = load_or_prompt_config(config_path)?;
             let mut loader = skills_from_config(&cfg)?;
             // Build the runtime catalog from the module registry + container tools + MCP config.
-            let tool_names = ["scope_check", "http_get"]
+            let tool_names = ["scope_check", "http_get", "tech_detect"]
                 .into_iter()
                 .map(String::from)
                 .chain(

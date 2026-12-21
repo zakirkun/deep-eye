@@ -23,13 +23,14 @@ Source: `docs/research/raw/03-tech-correlation.md`.
 - Files: `crates/deep-eye-core/src/cpe.rs` (new), `crates/deep-eye-core/src/lib.rs`.
 - Safety: pure function, no network.
 
-### A2 (P0) HTTP header technology/version detector
+### A2 (P0) HTTP header technology/version detector — **DONE**
 - Owner: `tools`. Dependencies: A1.
 - Why: `modules/waf_fingerprint/detector.py` has WAF regexes only; no product/version catalog. `Server: nginx/1.25.3` is the cheapest authoritative version source.
 - Reference semantics: RFC 9110 https://www.rfc-editor.org/rfc/rfc9110 ; permissive rule format example wappalyzergo (MIT) https://github.com/projectdiscovery/wappalyzergo (port rules, do not vendor GPL Wappalyzer data).
 - Acceptance tests: `Server: nginx/1.25.3` -> `Technology{product:"nginx", version:"1.25.3"}`; version absent -> `version: None`, lower confidence; evidence list retains raw header.
 - Files: `crates/deep-eye-tools/src/tech_detect.rs` (new), registered in `ToolRegistry`.
 - Safety: reads an already-fetched authorized response only.
+- Implemented: `tech_detect.rs` (12 unit tests) emits `Detection{tech, evidence, confidence()}` normalized through `deep_eye_core::tech`; `UNVERSIONED_SCALE` 0.8 lowers confidence when no version. Registered as host tool `tech_detect` in the CLI registry and catalog; `deep-eye-engine` recon reuses it via `detect_technologies_detailed` while report labels stay version-free.
 
 ### A3 (P1) Template-driven tech detection (Nuclei `tech-detect.yaml`)
 - Owner: `tools`/`py`. Dependencies: A2.
@@ -256,12 +257,13 @@ Source: `docs/research/raw/05-agentic-llm-security.md` (threat model: lethal tri
 
 Source: `docs/research/raw/06-rust-security-ecosystem.md`.
 
-### F1 (P0) CI supply-chain gates
+### F1 (P0) CI supply-chain gates — **DONE**
 - Owner: `cli`/workspace. Dependencies: none.
 - Tools: `cargo-audit` https://crates.io/crates/cargo-audit , `cargo-deny` https://crates.io/crates/cargo-deny .
 - Acceptance tests: committed `Cargo.lock`; `cargo test --locked`; deny unknown registries/git sources; license allowlist MIT/Apache-2.0/BSD-3/ISC; advisory scan fails build on RustSec hit.
 - Files: `.github/workflows/ci.yml` (or existing CI), `deny.toml` (new), `Cargo.lock`.
 - Safety: dev tooling only.
+- Implemented: `.github/workflows/rust-ci.yml` runs fmt, clippy `-D warnings`, `cargo test --workspace --locked` on ubuntu/macos/windows, `cargo-deny`, `rustsec/audit-check`, and the Kali image smoke. `deny.toml` now covers six release triples (adds `aarch64-pc-windows-msvc`, `aarch64-apple-darwin`).
 
 ### F2 (P1) Migrate off unmaintained `serde_yaml`
 - Owner: `skills`/`core`. Dependencies: D1 snapshots.

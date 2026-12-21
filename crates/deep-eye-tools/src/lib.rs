@@ -2,6 +2,9 @@
 
 pub mod container;
 pub mod schema;
+pub mod tech_detect;
+
+pub use tech_detect::TechDetectTool;
 
 use async_trait::async_trait;
 use deep_eye_core::scope::ScopePolicy;

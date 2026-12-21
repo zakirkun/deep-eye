@@ -8,6 +8,7 @@ license.workspace = true
 [dependencies]
 deep-eye-core = { path = "../deep-eye-core" }
 deep-eye-ai = { path = "../deep-eye-ai" }
+deep-eye-tools = { path = "../deep-eye-tools" }
 serde.workspace = true
 serde_json.workspace = true
 thiserror.workspace = true

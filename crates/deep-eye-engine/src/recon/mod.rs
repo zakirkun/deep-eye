@@ -32,40 +32,53 @@ pub fn extract_domain(target: &str) -> String {
         .unwrap_or_else(|| target.to_string())
 }
 
+/// Pretty display name for a detected technology, bare and version-free so the
+/// legacy report labels (`Nginx`, `Apache`, `PHP`) stay stable. Versioned
+/// observations come from [`detect_technologies_detailed`].
+fn display_name(tech: &deep_eye_core::tech::Technology) -> String {
+    match tech.name.as_str() {
+        "apache" | "httpd" | "apache_http_server" => "Apache".to_string(),
+        "microsoft_iis" | "iis" => "IIS".to_string(),
+        "openssl" => "OpenSSL".to_string(),
+        "asp_net" => "ASP.NET".to_string(),
+        "node_js" | "nodejs" => "Node.js".to_string(),
+        other => other
+            .split('_')
+            .filter(|s| !s.is_empty())
+            .map(|seg| match seg {
+                "php" => "PHP".to_string(),
+                "iis" => "IIS".to_string(),
+                "js" => "JS".to_string(),
+                "sql" => "SQL".to_string(),
+                _ => {
+                    let mut chars = seg.chars();
+                    match chars.next() {
+                        Some(first) => first.to_uppercase().collect::<String>() + chars.as_str(),
+                        None => String::new(),
+                    }
+                }
+            })
+            .collect::<Vec<_>>()
+            .join(" "),
+    }
+}
+
+/// Versioned header detections, for CVE correlation (backlog A2 -> A5).
+pub fn detect_technologies_detailed(
+    headers: &BTreeMap<String, String>,
+) -> Vec<deep_eye_tools::tech_detect::Detection> {
+    deep_eye_tools::tech_detect::detect_from_headers(headers)
+}
+
 /// Detect technologies from headers and body (parity `ResponseParser.detect_technologies`).
+///
+/// Header-derived names come from `deep_eye_tools::tech_detect`, which keeps
+/// product/version pairs for CVE correlation; body markers stay keyword-based.
 pub fn detect_technologies(headers: &BTreeMap<String, String>, body: &str) -> Vec<String> {
-    let mut tech = Vec::new();
-    let server = headers
-        .get("server")
-        .cloned()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    for (needle, name) in [
-        ("apache", "Apache"),
-        ("nginx", "Nginx"),
-        ("iis", "IIS"),
-        ("cloudflare", "Cloudflare"),
-        ("openresty", "OpenResty"),
-    ] {
-        if server.contains(needle) {
-            tech.push(name.to_string());
-        }
-    }
-    let powered = headers
-        .get("x-powered-by")
-        .cloned()
-        .unwrap_or_default()
-        .to_ascii_lowercase();
-    for (needle, name) in [
-        ("php", "PHP"),
-        ("asp.net", "ASP.NET"),
-        ("express", "Node.js"),
-        ("next.js", "Next.js"),
-    ] {
-        if powered.contains(needle) {
-            tech.push(name.to_string());
-        }
-    }
+    let mut tech: Vec<String> = deep_eye_tools::tech_detect::detect_from_headers(headers)
+        .into_iter()
+        .map(|d| display_name(&d.tech))
+        .collect();
     let lower = body.to_ascii_lowercase();
     for (needle, name) in [
         ("wp-content", "WordPress"),
