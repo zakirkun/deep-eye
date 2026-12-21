@@ -43,8 +43,13 @@ bounty scope, or a CTF/lab).
 - **Defensive modules**: header/CSP analysis, misconfiguration, TLS certificate review,
   log/forensic parsers, offline threat intel, hardening checklists, ATT&CK/Sigma/D3FEND
   and compliance mappings.
-- **Container-backed tools**: every external pentest binary runs inside a hardened
-  Kali Rolling Docker container (`docker/kali-tools`), never from the host.
+- **Container-backed tools**: 129 curated pentest and defensive binaries
+  (recon, web/API, network, AD/Kerberos, TLS, cloud/container, forensics/DFIR,
+  malware/RE, hardening, credentials, wireless, mobile, utilities) run only inside a
+  hardened Kali Rolling Docker container (`docker/kali-tools`), never from the host.
+- **Attack-chain knowledge base**: 135 schema-validated chains mapping real CVEs and
+  tech stacks to ATT&CK techniques, detection guidance and hardening
+  (`data/attack_chains/`, `deep-eye vulndb chains`).
 
 ## Workspace
 
@@ -102,6 +107,7 @@ deep-eye vulndb seed|correlate NAME VERSION|links CVE-2021-44228
 deep-eye tools list|version nmap
 deep-eye onboard [--non-interactive] [--force]
 deep-eye catalog modules|skills
+deep-eye vulndb chains [--tech Spring --cve CVE-2022-22965 --category cloud]
 ```
 
 Skills declare embedded `tools`, `modules`, `knowledge`, `context` and `mcp`; the loader
