@@ -1,5 +1,6 @@
 //! Core primitives for the Rust Deep Eye port: config, scope, redaction, and memory.
 
+pub mod brain;
 pub mod config;
 pub mod cpe;
 pub mod memory;
@@ -17,6 +18,7 @@ pub use tech::{normalize_technology, Technology};
 pub use version::{compare_versions, VersionRange};
 pub use vuln::{correlate, open_in_memory, CatalogError, Correlation, ProductKey, SCHEMA_SQL};
 
+pub use brain::{Brain, BrainError, BrainStats, Lesson, LessonKind, NullBrain, SqliteBrain};
 pub use config::{
     default_max_tokens, default_orvex_base_url, default_temperature, default_timeout_secs,
     AiProviderConfig, AppConfig, ConfigError, OnboardingConfig, ProviderKind, ReportingConfig,

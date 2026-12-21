@@ -103,4 +103,123 @@ pub const NETWORK: &[ToolMetadata] = &[
         version_args: &["--help"],
         timeout_secs: 120,
     },
+    ToolMetadata {
+        name: "mtr",
+        binary: "mtr",
+        category: "network",
+        description: "Combined traceroute and ping with per-hop stats.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--version"],
+        timeout_secs: 300,
+    },
+    ToolMetadata {
+        name: "zmap",
+        binary: "zmap",
+        category: "network",
+        description: "Fast single-packet network scanner (needs NET_RAW).",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--version"],
+        timeout_secs: 600,
+    },
+    ToolMetadata {
+        name: "arping",
+        binary: "arping",
+        category: "network",
+        description: "ARP-level reachability check on the local segment.",
+        needs_network: false,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["-V"],
+        timeout_secs: 60,
+    },
+    ToolMetadata {
+        name: "bettercap",
+        binary: "bettercap",
+        category: "network",
+        description: "Network attack/recon framework (MITM, sniffing).",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["-version"],
+        timeout_secs: 600,
+    },
+    ToolMetadata {
+        name: "chisel",
+        binary: "chisel",
+        category: "network",
+        description: "TCP/UDP tunnel over HTTP with a single binary.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--version"],
+        timeout_secs: 300,
+    },
+    ToolMetadata {
+        name: "ligolo-ng",
+        binary: "ligolo-ng",
+        category: "network",
+        description: "Tunnelling/pivoting agent for authorized pivots.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["-h"],
+        timeout_secs: 300,
+    },
+    ToolMetadata {
+        name: "sshuttle",
+        binary: "sshuttle",
+        category: "network",
+        description: "Transparent proxy over SSH for pivoting.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--version"],
+        timeout_secs: 300,
+    },
+    ToolMetadata {
+        name: "freerdp3",
+        binary: "xfreerdp3",
+        category: "network",
+        description: "RDP client for authorized remote sessions.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["/version"],
+        timeout_secs: 300,
+    },
 ];

@@ -214,6 +214,10 @@ pub struct AppConfig {
     pub onboarding: OnboardingConfig,
     #[serde(default)]
     pub memory_path: Option<String>,
+    /// SQLite path for the self-improving brain (cross-session lessons).
+    /// Unset or empty disables learning.
+    #[serde(default)]
+    pub brain_path: Option<String>,
     #[serde(default)]
     pub skill_directories: Vec<String>,
     #[serde(default)]
@@ -235,6 +239,7 @@ impl Default for AppConfig {
             reporting: ReportingConfig::default(),
             onboarding: OnboardingConfig::default(),
             memory_path: None,
+            brain_path: None,
             skill_directories: vec![".agents/skills".to_string()],
             mcp_servers: Vec::new(),
         }
@@ -516,6 +521,7 @@ pub fn build_onboarding_config(model: &str, base_url: &str, scope_hosts: Vec<Str
         },
         scanner: ScannerConfig::default(),
         memory_path: Some("data/agent_memory.db".to_string()),
+        brain_path: Some("data/brain.db".to_string()),
         skill_directories: vec![".agents/skills".to_string()],
         mcp_servers: Vec::new(),
     }

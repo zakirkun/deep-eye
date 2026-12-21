@@ -1,6 +1,7 @@
 //! Agentic loop: goal -> plan -> tool selection -> execution -> observation -> memory -> report.
 
 use deep_eye_ai::{ChatMessage, ChatRequest, LlmProvider};
+use deep_eye_core::brain::{render_lessons, Brain, LessonKind, NullBrain};
 use deep_eye_core::memory::{Finding, MemoryStore, TaskState};
 use deep_eye_core::redact::SecretRedactor;
 use deep_eye_skills::SkillLoader;
@@ -16,6 +17,12 @@ pub enum AgentError {
     #[error("agent error: {0}")]
     Other(String),
 }
+
+/// How many recalled lessons are injected into one prompt.
+///
+/// Twelve is enough to cover a technology's typical tool set without pushing the
+/// tool schema block past the model's attention budget.
+pub const BRAIN_PROMPT_LESSONS: usize = 12;
 
 #[derive(Debug, Clone)]
 pub struct AgentOptions {
@@ -90,6 +97,10 @@ pub struct Agent {
     pub catalog: Option<deep_eye_skills::Catalog>,
     /// Engine module ids available for planning (from ModuleRegistry in real use).
     pub modules: Vec<String>,
+    /// Cross-session lessons recalled before each plan and reinforced after each tool call.
+    pub brain: Arc<dyn Brain>,
+    /// Scope label lessons are keyed by (e.g. `nginx/1.25.3`); empty disables learning.
+    pub brain_scope: String,
 }
 
 impl Agent {
@@ -108,7 +119,20 @@ impl Agent {
             redactor: SecretRedactor::new(),
             catalog: None,
             modules: Vec::new(),
+            brain: Arc::new(NullBrain),
+            brain_scope: String::new(),
         }
+    }
+
+    /// Attach a brain and the scope label its lessons are keyed by.
+    ///
+    /// `scope` should be a stable technology/capability label (`nginx/1.25.3`),
+    /// never a target URL: lessons must transfer between engagements without
+    /// recording target identities.
+    pub fn with_brain(mut self, brain: Arc<dyn Brain>, scope: impl Into<String>) -> Self {
+        self.brain = brain;
+        self.brain_scope = scope.into();
+        self
     }
 
     /// Attach the runtime catalog; skills are validated against it and the prompt
@@ -219,6 +243,16 @@ impl Agent {
                 prompt.push_str(&format!("- {m}\n"));
             }
             prompt.push_str("</available_modules>\n\n");
+        }
+        // Cross-session lessons for this scope, highest-value first. Rendered as a
+        // separate block so the model can weigh them against the live plan.
+        if !self.brain_scope.is_empty() {
+            if let Ok(lessons) = self.brain.recall(&self.brain_scope, BRAIN_PROMPT_LESSONS) {
+                prompt.push_str(&render_lessons(&lessons));
+                if !lessons.is_empty() {
+                    prompt.push('\n');
+                }
+            }
         }
         prompt.push_str("Available tools (JSON schema):\n");
         prompt.push_str(&tool_specs_json(&self.tools.specs()));
@@ -349,6 +383,7 @@ impl Agent {
                     self.memory
                         .append_observation(&opts.session_id, &format!("[{tool}] {obs}"))
                         .map_err(mem_err)?;
+                    self.learn_from_step(&tool, allowed, &obs);
                     history.push(AgentStepLog {
                         step,
                         thought,
@@ -408,6 +443,31 @@ impl Agent {
             findings: all_findings,
             summary,
         })
+    }
+
+    /// Reinforce or weaken the brain's record of a tool in this scope.
+    ///
+    /// "Worked" means the call was allowed and returned a non-error observation.
+    /// A policy denial is not evidence about the tool, so it is not recorded;
+    /// an execution error *is* evidence (the tool failed here) and counts as a
+    /// miss. Learning is skipped entirely when no scope was configured.
+    fn learn_from_step(&self, tool: &str, allowed: bool, observation: &str) {
+        if self.brain_scope.is_empty() || !allowed {
+            return;
+        }
+        let worked = !observation.starts_with("error:");
+        let note = if worked {
+            String::new()
+        } else {
+            truncate(observation, 160)
+        };
+        let _ = self.brain.record(
+            LessonKind::ToolEfficacy,
+            &self.brain_scope,
+            tool,
+            worked,
+            &note,
+        );
     }
 
     fn record_output(
@@ -616,6 +676,75 @@ mod tests {
         let prompts = llm.seen_prompts.lock().unwrap();
         assert!(prompts[1].contains("http_get"));
         assert!(prompts[2].contains("dry-run"));
+    }
+
+    #[tokio::test]
+    async fn brain_learns_from_tool_calls_and_recalls_them() {
+        use deep_eye_core::brain::{Brain, NullBrain, SqliteBrain};
+        let _ = NullBrain; // keeps the import honest if the default changes
+        let brain = Arc::new(SqliteBrain::in_memory().unwrap());
+        let llm = Arc::new(ScriptedLlm {
+            responses: Mutex::new(vec![
+                r#"{"action":"tool","thought":"check","tool":"http_get","arguments":{"url":"https://target.example/api"}}"#.into(),
+                r#"{"action":"report","thought":"done","summary":"ok"}"#.into(),
+            ]),
+            seen_prompts: Mutex::new(Vec::new()),
+        });
+        let memory: Arc<dyn MemoryStore> = Arc::new(InMemoryStore::new());
+        let agent = Agent::new(llm.clone(), registry(scope_policy()), memory, None)
+            .with_brain(brain.clone(), "nginx/1.25.3");
+        agent
+            .run(AgentOptions {
+                session_id: "brain-session".into(),
+                goal: "check target".into(),
+                max_steps: 3,
+                model: "m".into(),
+            })
+            .await
+            .unwrap();
+
+        // The successful call was learned against the configured scope only.
+        let lessons = brain.recall("nginx/1.25.3", 10).unwrap();
+        assert_eq!(lessons.len(), 1);
+        assert_eq!(lessons[0].action, "http_get");
+        assert_eq!(lessons[0].hits, 1);
+        assert_eq!(lessons[0].misses, 0);
+        assert!(brain.recall("other-scope", 10).unwrap().is_empty());
+
+        // The recall block reached the second prompt.
+        let prompts = llm.seen_prompts.lock().unwrap();
+        assert!(prompts[1].contains("<brain_lessons>"), "{}", prompts[1]);
+        assert!(prompts[1].contains("http_get"));
+    }
+
+    #[tokio::test]
+    async fn empty_brain_scope_learns_nothing() {
+        use deep_eye_core::brain::SqliteBrain;
+        let brain = Arc::new(SqliteBrain::in_memory().unwrap());
+        let llm = Arc::new(ScriptedLlm {
+            responses: Mutex::new(vec![
+                r#"{"action":"tool","thought":"check","tool":"http_get","arguments":{"url":"https://target.example/api"}}"#.into(),
+                r#"{"action":"report","thought":"done","summary":"ok"}"#.into(),
+            ]),
+            seen_prompts: Mutex::new(Vec::new()),
+        });
+        let memory: Arc<dyn MemoryStore> = Arc::new(InMemoryStore::new());
+        let agent =
+            Agent::new(llm, registry(scope_policy()), memory, None).with_brain(brain.clone(), "");
+        agent
+            .run(AgentOptions {
+                session_id: "no-scope".into(),
+                goal: "g".into(),
+                max_steps: 3,
+                model: "m".into(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(
+            brain.stats().unwrap().lessons,
+            0,
+            "empty scope must not learn"
+        );
     }
 
     #[tokio::test]

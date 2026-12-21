@@ -3,7 +3,7 @@
 //! compliance -> CVSS/CWE -> triage -> bounty -> export.
 
 use crate::ai::{self, BountyConfig, PayloadConfig, TriageConfig};
-use crate::checks::{builtin, classic, feature};
+use crate::checks::{builtin, classic, exposure, feature};
 use crate::crawl::{self, CrawlConfig};
 use crate::diff::{dedupe_findings, filter_retest_new};
 use crate::findings::{ScanResultBundle, Severity, Vuln, VulnVec};
@@ -962,6 +962,22 @@ impl ScanEngine {
         }
         if has("saml_attacks") {
             out.extend(classic::infra::check_saml_attacks(&self.http, url).await);
+        }
+        // Passive accidental-disclosure probes (fixed path lists, no payloads).
+        if has("exposed_vcs") {
+            out.extend(exposure::check_exposed_vcs(&self.http, url).await);
+        }
+        if has("backup_files") {
+            out.extend(exposure::check_backup_files(&self.http, url).await);
+        }
+        if has("source_map_leak") {
+            out.extend(exposure::check_source_map_leak(&self.http, url).await);
+        }
+        if has("directory_listing") {
+            out.extend(exposure::check_directory_listing(&self.http, url).await);
+        }
+        if has("api_schema_exposure") {
+            out.extend(exposure::check_api_schema_exposure(&self.http, url).await);
         }
 
         // Secrets scanner

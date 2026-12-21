@@ -26,6 +26,10 @@ RUN apt-get update \
         socat sqlmap sslscan sslsplit sslstrip sslyze subfinder subjack sublist3r tcpdump \
         tcpflow testdisk testssl.sh theharvester tlssled traceroute tshark unzip wafw00f wfuzz \
         whatweb whois wifite wpscan xsser xsstrike xxd xz-utils yara zip \
+        amass arjun assetfinder bandit bettercap bloodhound.py cargo-audit chainsaw chisel \
+        cosign crlfuzz dalfox dnsgen evil-winrm exploitdb freerdp3-x11 gdb gowitness httprobe \
+        katana knockpy ligolo-ng massdns metagoofil mtr plaso recon-ng snort sprayhound \
+        sshuttle suricata syft trufflehog trivy wapiti zmap arping \
     && apt-get purge -y --auto-remove \
     && rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/* /usr/share/locale/* /var/cache/* \
     && useradd -m -u 10001 -s /usr/sbin/nologin tooluser
@@ -38,11 +42,15 @@ RUN mkdir -p /output /work /wordlists /home/tooluser/.config /home/tooluser/.cac
 
 # Package/binary name mismatches (recorded in docs/KALI_DOCKER.md):
 #   httpx-toolkit -> httpx CLI, testssl.sh already installs `testssl`, certipy-ad -> certipy,
-#   sigma-cli -> sigma, responder lives in /usr/sbin, gddrescue -> dd_rescue
+#   sigma-cli -> sigma, responder lives in /usr/sbin, gddrescue -> dd_rescue,
+#   exploitdb installs searchsploit, bloodhound.py installs bloodhound-python.
 RUN ln -s /usr/bin/httpx-toolkit /usr/local/bin/httpx \
     && ln -s /usr/bin/certipy-ad /usr/local/bin/certipy \
     && ln -s /usr/bin/sigma-cli /usr/local/bin/sigma \
     && ln -s /sbin/responder /usr/local/bin/Responder
+
+# Tools that ship no `--version` and exit non-zero on it still work; the smoke
+# test only asserts the binary is present and executable.
 
 # nmap ships file capabilities (cap_net_admin/net_raw) which make exec fail under
 # `--cap-drop ALL`. Strip them so unprivileged connect scans work in the hardened

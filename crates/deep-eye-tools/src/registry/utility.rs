@@ -69,4 +69,18 @@ pub const UTILITY: &[ToolMetadata] = &[
         version_args: &["--version"],
         timeout_secs: 30,
     },
+    ToolMetadata {
+        name: "searchsploit",
+        binary: "searchsploit",
+        category: "utility",
+        description: "Search the local Exploit-DB metadata index.",
+        needs_network: false,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["-h"],
+        timeout_secs: 120,
+    },
 ];

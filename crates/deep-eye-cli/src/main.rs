@@ -91,6 +91,56 @@ enum Commands {
     Tools(ToolsArgs),
     /// Inspect the auto-registered module/skill catalog available to skills and agents
     Catalog(CatalogArgs),
+    /// Inspect or curate the self-improving brain (cross-session lessons)
+    Brain(BrainArgs),
+}
+
+#[derive(clap::Args, Debug)]
+struct BrainArgs {
+    #[command(subcommand)]
+    action: BrainAction,
+}
+
+#[derive(Subcommand, Debug)]
+enum BrainAction {
+    /// Show lesson totals and the top lessons by score
+    Stats {
+        #[arg(long, default_value_t = 10)]
+        limit: usize,
+        /// Brain SQLite path (default: from config, else the per-user data dir)
+        #[arg(long)]
+        path: Option<PathBuf>,
+    },
+    /// List lessons, optionally filtered by scope
+    List {
+        #[arg(long)]
+        scope: Option<String>,
+        #[arg(long, default_value_t = 50)]
+        limit: usize,
+        #[arg(long)]
+        path: Option<PathBuf>,
+    },
+    /// Record an observation by hand (scope, action, hit or miss)
+    Record {
+        /// Scope label, e.g. nginx/1.25.3
+        scope: String,
+        /// Action that did or did not work, e.g. nuclei
+        action: String,
+        /// true if it worked, false if it did not
+        #[arg(long, default_value_t = true, action = clap::ArgAction::Set)]
+        worked: bool,
+        #[arg(long, default_value = "")]
+        note: String,
+        #[arg(long)]
+        path: Option<PathBuf>,
+    },
+    /// Drop a lesson from the brain
+    Forget {
+        /// Lesson id (`deep-eye brain list` prints it)
+        id: String,
+        #[arg(long)]
+        path: Option<PathBuf>,
+    },
 }
 
 #[derive(clap::Args, Debug)]
@@ -152,6 +202,10 @@ struct AgentArgs {
     /// Allow live HTTP tool calls (overrides safety.dry_run_tools=false; never disables scope)
     #[arg(long)]
     allow_live_tools: bool,
+    /// Brain scope label for cross-session lessons, e.g. `nginx/1.25.3`.
+    /// Omit to run without learning.
+    #[arg(long)]
+    brain_scope: Option<String>,
 }
 
 #[derive(clap::Args, Debug)]
@@ -364,6 +418,7 @@ fn run(cli: Cli) -> Result<()> {
         }
         Some(Commands::Tools(args)) => cmd_tools(args),
         Some(Commands::Catalog(args)) => cmd_catalog(&cli.config, args),
+        Some(Commands::Brain(args)) => cmd_brain(&cli.config, args),
         None => {
             if cli.url.is_some() {
                 let args = ScanArgs {
@@ -773,6 +828,16 @@ async fn cmd_agent(path: &Path, args: AgentArgs) -> Result<()> {
         .with_modules(modules.ids().into_iter().map(|s| s.to_string()))
         .with_mcp(mcp_servers, Vec::<String>::new())
         .with_context(["http", "offline"]);
+    // Brain: cross-session lessons keyed by the target's technology label, so
+    // nothing target-identifying lands in the store.
+    let brain: Arc<dyn deep_eye_core::brain::Brain> = match cfg.brain_path.as_deref() {
+        Some(p) if !p.is_empty() => Arc::new(
+            deep_eye_core::brain::SqliteBrain::open(p)
+                .map_err(|e| anyhow::anyhow!("failed to open brain store {p}: {e}"))?,
+        ),
+        _ => Arc::new(deep_eye_core::brain::NullBrain),
+    };
+    let brain_scope = args.brain_scope.clone().unwrap_or_default();
     let mut agent = Agent::new(llm, registry, memory, Some(skills))
         .with_catalog(catalog)
         .with_modules(
@@ -781,7 +846,8 @@ async fn cmd_agent(path: &Path, args: AgentArgs) -> Result<()> {
                 .into_iter()
                 .map(|s| s.to_string())
                 .collect::<Vec<_>>(),
-        );
+        )
+        .with_brain(brain, brain_scope);
     agent.redactor = redactor;
     let opts = AgentOptions {
         session_id: args.session_id.unwrap_or_else(uuid_simple),
@@ -1517,6 +1583,104 @@ async fn run_mcp_stdio_server(cfg: AppConfig) -> Result<()> {
         stdout.flush().await?;
         if req.method == "shutdown" || req.method == "exit" {
             break;
+        }
+    }
+    Ok(())
+}
+
+/// Resolve the brain SQLite path: explicit flag, then config, then the default.
+fn brain_path_for(config_path: &Path, explicit: Option<PathBuf>) -> PathBuf {
+    if let Some(p) = explicit {
+        return p;
+    }
+    // Missing or invalid config falls back to the documented default rather than
+    // failing: `brain stats` should work on a fresh checkout.
+    deep_eye_core::config::AppConfig::load_from_path(config_path, &env_lookup)
+        .ok()
+        .and_then(|cfg| cfg.brain_path)
+        .filter(|p| !p.is_empty())
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("data/brain.db"))
+}
+
+fn cmd_brain(config_path: &Path, args: BrainArgs) -> Result<()> {
+    use deep_eye_core::brain::{Brain, LessonKind, SqliteBrain};
+    match args.action {
+        BrainAction::Stats { limit, path } => {
+            let path = brain_path_for(config_path, path);
+            let brain = SqliteBrain::open(&path)
+                .map_err(|e| anyhow::anyhow!("open brain {}: {e}", path.display()))?;
+            let stats = brain.stats().map_err(|e| anyhow::anyhow!(e.to_string()))?;
+            println!("brain: {}", path.display());
+            println!("lessons: {}", stats.lessons);
+            println!("hits: {}", stats.hits);
+            println!("misses: {}", stats.misses);
+            for (kind, n) in &stats.by_kind {
+                println!("  {kind}: {n}");
+            }
+            let top = brain
+                .top(limit)
+                .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+            if !top.is_empty() {
+                println!("\ntop {limit}:");
+                let now = deep_eye_core::timeutil::Timestamp::now();
+                for l in &top {
+                    println!(
+                        "  {:.3}  [{}] {} -> {}  ({}/{})",
+                        l.score(&now),
+                        l.kind.as_str(),
+                        l.scope,
+                        l.action,
+                        l.hits,
+                        l.hits + l.misses
+                    );
+                }
+            }
+        }
+        BrainAction::List { scope, limit, path } => {
+            let path = brain_path_for(config_path, path);
+            let brain = SqliteBrain::open(&path)
+                .map_err(|e| anyhow::anyhow!("open brain {}: {e}", path.display()))?;
+            let lessons = match scope.as_deref() {
+                Some(s) => brain
+                    .recall(s, limit)
+                    .map_err(|e| anyhow::anyhow!(e.to_string()))?,
+                None => brain
+                    .top(limit)
+                    .map_err(|e| anyhow::anyhow!(e.to_string()))?,
+            };
+            println!("{}", serde_json::to_string_pretty(&lessons)?);
+        }
+        BrainAction::Record {
+            scope,
+            action,
+            worked,
+            note,
+            path,
+        } => {
+            let path = brain_path_for(config_path, path);
+            let brain = SqliteBrain::open(&path)
+                .map_err(|e| anyhow::anyhow!("open brain {}: {e}", path.display()))?;
+            let lesson = brain
+                .record(LessonKind::ToolEfficacy, &scope, &action, worked, &note)
+                .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+            println!(
+                "recorded {} -> {} (hits {}, misses {})",
+                lesson.scope, lesson.action, lesson.hits, lesson.misses
+            );
+        }
+        BrainAction::Forget { id, path } => {
+            let path = brain_path_for(config_path, path);
+            let brain = SqliteBrain::open(&path)
+                .map_err(|e| anyhow::anyhow!("open brain {}: {e}", path.display()))?;
+            if brain
+                .forget(&id)
+                .map_err(|e| anyhow::anyhow!(e.to_string()))?
+            {
+                println!("forgot {id}");
+            } else {
+                println!("no lesson with id {id}");
+            }
         }
     }
     Ok(())

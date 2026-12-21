@@ -86,4 +86,34 @@ pub const CREDENTIALS: &[ToolMetadata] = &[
         version_args: &["-h"],
         timeout_secs: 120,
     },
+    ToolMetadata {
+        name: "trufflehog",
+        binary: "trufflehog",
+        category: "credentials",
+        description: "Verified secret scanning across repos/filesystems.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--version"],
+        timeout_secs: 600,
+    },
+    ToolMetadata {
+        name: "sprayhound",
+        binary: "sprayhound",
+        category: "credentials",
+        description: "Password spraying against AD accounts.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["-h"],
+        timeout_secs: 300,
+    },
 ];

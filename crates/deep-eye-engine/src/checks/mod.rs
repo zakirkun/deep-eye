@@ -3,4 +3,5 @@
 
 pub mod builtin;
 pub mod classic;
+pub mod exposure;
 pub mod feature;

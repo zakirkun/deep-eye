@@ -177,4 +177,34 @@ pub const ACTIVE_DIRECTORY: &[ToolMetadata] = &[
         version_args: &["-h"],
         timeout_secs: 300,
     },
+    ToolMetadata {
+        name: "bloodhound-python",
+        binary: "bloodhound-python",
+        category: "active_directory",
+        description: "AD attack-path collection in Python.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--help"],
+        timeout_secs: 600,
+    },
+    ToolMetadata {
+        name: "evil-winrm",
+        binary: "evil-winrm",
+        category: "active_directory",
+        description: "WinRM shell for authorized Windows hosts.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--version"],
+        timeout_secs: 300,
+    },
 ];

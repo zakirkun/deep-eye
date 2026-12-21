@@ -288,4 +288,32 @@ pub const FORENSICS: &[ToolMetadata] = &[
         version_args: &["-h"],
         timeout_secs: 120,
     },
+    ToolMetadata {
+        name: "plaso",
+        binary: "log2timeline.py",
+        category: "forensics",
+        description: "Super-timeline generation from disk images.",
+        needs_network: false,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--version"],
+        timeout_secs: 900,
+    },
+    ToolMetadata {
+        name: "chainsaw",
+        binary: "chainsaw",
+        category: "forensics",
+        description: "Rapid Windows event log hunting.",
+        needs_network: false,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--version"],
+        timeout_secs: 600,
+    },
 ];

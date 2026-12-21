@@ -284,4 +284,138 @@ pub const RECON: &[ToolMetadata] = &[
         version_args: &["--version"],
         timeout_secs: 120,
     },
+    ToolMetadata {
+        name: "amass",
+        binary: "amass",
+        category: "recon",
+        description: "OWASP Amass subdomain/ASN enumeration.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: Some("-d"),
+        version_args: &["-version"],
+        timeout_secs: 600,
+    },
+    ToolMetadata {
+        name: "assetfinder",
+        binary: "assetfinder",
+        category: "recon",
+        description: "Find domains and subdomains related to a target.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: Some("-d"),
+        version_args: &["--help"],
+        timeout_secs: 120,
+    },
+    ToolMetadata {
+        name: "httprobe",
+        binary: "httprobe",
+        category: "recon",
+        description: "Probe host list for live HTTP/HTTPS services.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--help"],
+        timeout_secs: 300,
+    },
+    ToolMetadata {
+        name: "dnsgen",
+        binary: "dnsgen",
+        category: "recon",
+        description: "Generate DNS permutations from a domain list.",
+        needs_network: false,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--help"],
+        timeout_secs: 120,
+    },
+    ToolMetadata {
+        name: "knockpy",
+        binary: "knockpy",
+        category: "recon",
+        description: "Subdomain enumeration over public sources.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: Some("-d"),
+        version_args: &["--help"],
+        timeout_secs: 300,
+    },
+    ToolMetadata {
+        name: "recon-ng",
+        binary: "recon-ng",
+        category: "recon",
+        description: "Modular OSINT reconnaissance framework.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--version"],
+        timeout_secs: 600,
+    },
+    ToolMetadata {
+        name: "spiderfoot",
+        binary: "spiderfoot",
+        category: "recon",
+        description: "Automated OSINT collection engine.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["-h"],
+        timeout_secs: 600,
+    },
+    ToolMetadata {
+        name: "metagoofil",
+        binary: "metagoofil",
+        category: "recon",
+        description: "Extract public metadata/documents for a domain.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: Some("-d"),
+        version_args: &["-h"],
+        timeout_secs: 300,
+    },
+    ToolMetadata {
+        name: "massdns",
+        binary: "massdns",
+        category: "recon",
+        description: "High-performance DNS stub resolver.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--help"],
+        timeout_secs: 300,
+    },
 ];

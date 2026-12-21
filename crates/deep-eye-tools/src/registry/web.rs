@@ -362,4 +362,94 @@ pub const WEB: &[ToolMetadata] = &[
         version_args: &["--version"],
         timeout_secs: 60,
     },
+    ToolMetadata {
+        name: "arjun",
+        binary: "arjun",
+        category: "web",
+        description: "HTTP parameter discovery for hidden inputs.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: Some("-u"),
+        version_args: &["--help"],
+        timeout_secs: 300,
+    },
+    ToolMetadata {
+        name: "dalfox",
+        binary: "dalfox",
+        category: "web",
+        description: "XSS scanner with DOM/reflection analysis.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["version"],
+        timeout_secs: 600,
+    },
+    ToolMetadata {
+        name: "katana",
+        binary: "katana",
+        category: "web",
+        description: "Next-generation crawler for modern web apps.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: Some("-u"),
+        version_args: &["-version"],
+        timeout_secs: 600,
+    },
+    ToolMetadata {
+        name: "wapiti",
+        binary: "wapiti",
+        category: "web",
+        description: "Web application vulnerability scanner.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: Some("-u"),
+        version_args: &["--version"],
+        timeout_secs: 900,
+    },
+    ToolMetadata {
+        name: "crlfuzz",
+        binary: "crlfuzz",
+        category: "web",
+        description: "CRLF injection scanner.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: Some("-u"),
+        version_args: &["-h"],
+        timeout_secs: 300,
+    },
+    ToolMetadata {
+        name: "gowitness",
+        binary: "gowitness",
+        category: "web",
+        description: "Screenshot every discovered HTTP endpoint.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["version"],
+        timeout_secs: 600,
+    },
 ];
