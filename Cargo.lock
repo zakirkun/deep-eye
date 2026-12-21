@@ -322,11 +322,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "deep-eye-cve"
+version = "0.1.0"
+dependencies = [
+ "deep-eye-core",
+ "hex",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "thiserror 2.0.21",
+]
+
+[[package]]
 name = "deep-eye-engine"
 version = "0.1.0"
 dependencies = [
  "deep-eye-ai",
  "deep-eye-core",
+ "deep-eye-cve",
  "deep-eye-tools",
  "hex",
  "regex",

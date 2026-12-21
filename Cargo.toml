@@ -2,6 +2,7 @@
 resolver = "2"
 members = [
   "crates/deep-eye-core",
+  "crates/deep-eye-cve",
   "crates/deep-eye-engine",
   "crates/deep-eye-agent",
   "crates/deep-eye-ai",
