@@ -8,10 +8,12 @@
 
 use async_trait::async_trait;
 use deep_eye_core::tech::{
-    normalize_technology, parse_product_version, EvidenceMethod, Technology,
+    normalize_name, normalize_technology, parse_product_version, EvidenceMethod, Technology,
 };
+use serde::Deserialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
+use std::sync::OnceLock;
 
 use crate::{Tool, ToolError, ToolOutput, ToolSpec};
 
@@ -49,9 +51,10 @@ pub struct Detection {
 
 impl Detection {
     /// Evidence-method confidence, scaled down when no version was captured.
+    /// Favicon identity is inherently versionless, so it keeps its 0.6 weight.
     pub fn confidence(&self) -> f64 {
         let base = self.tech.confidence();
-        if self.tech.version.is_some() {
+        if self.tech.version.is_some() || self.tech.method == EvidenceMethod::Favicon {
             base
         } else {
             base * UNVERSIONED_SCALE
@@ -143,6 +146,168 @@ fn push(out: &mut Vec<Detection>, product: &str, version: Option<&str>, evidence
             evidence: evidence.to_string(),
         });
     }
+}
+
+// ---------------------------------------------------------------------------
+// Favicon identity signal (backlog A4): Shodan-compatible mmh3 favicon hash.
+// ---------------------------------------------------------------------------
+
+/// Standard base64 alphabet (RFC 4648), no line wrapping.
+const B64_ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+
+/// Base64-encode `data` with a newline every 76 characters (RFC 2045 style),
+/// which is exactly what Shodan hashes. Pure, allocation-bounded.
+pub fn base64_mime(data: &[u8]) -> String {
+    let mut out = String::with_capacity(data.len().div_ceil(3) * 4 + data.len() / 57 + 1);
+    let mut line_len = 0usize;
+    for chunk in data.chunks(3) {
+        let b0 = chunk[0] as u32;
+        let b1 = *chunk.get(1).unwrap_or(&0) as u32;
+        let b2 = *chunk.get(2).unwrap_or(&0) as u32;
+        let n = (b0 << 16) | (b1 << 8) | b2;
+        let mut quad = [
+            B64_ALPHABET[((n >> 18) & 0x3f) as usize],
+            B64_ALPHABET[((n >> 12) & 0x3f) as usize],
+            B64_ALPHABET[((n >> 6) & 0x3f) as usize],
+            B64_ALPHABET[(n & 0x3f) as usize],
+        ];
+        match chunk.len() {
+            1 => {
+                quad[2] = b'=';
+                quad[3] = b'=';
+            }
+            2 => quad[3] = b'=',
+            _ => {}
+        }
+        for &c in &quad {
+            out.push(c as char);
+            line_len += 1;
+            if line_len == 76 {
+                out.push('\n');
+                line_len = 0;
+            }
+        }
+    }
+    if line_len != 0 {
+        out.push('\n');
+    }
+    out
+}
+
+/// MurmurHash3 x86 32-bit (`mmh3.hash`), unsigned intermediate.
+fn murmur3_32(data: &[u8], seed: u32) -> u32 {
+    const C1: u32 = 0xcc9e2d51;
+    const C2: u32 = 0x1b873593;
+    let mut h1 = seed;
+    let nblocks = data.len() / 4;
+    for i in 0..nblocks {
+        let mut k1 = u32::from_le_bytes([
+            data[i * 4],
+            data[i * 4 + 1],
+            data[i * 4 + 2],
+            data[i * 4 + 3],
+        ]);
+        k1 = k1.wrapping_mul(C1);
+        k1 = k1.rotate_left(15);
+        k1 = k1.wrapping_mul(C2);
+        h1 ^= k1;
+        h1 = h1.rotate_left(13);
+        h1 = h1.wrapping_mul(5).wrapping_add(0xe6546b64);
+    }
+    let tail = &data[nblocks * 4..];
+    let mut k1 = 0u32;
+    if tail.len() >= 3 {
+        k1 ^= (tail[2] as u32) << 16;
+    }
+    if tail.len() >= 2 {
+        k1 ^= (tail[1] as u32) << 8;
+    }
+    if let Some(&b) = tail.first() {
+        k1 ^= b as u32;
+        k1 = k1.wrapping_mul(C1);
+        k1 = k1.rotate_left(15);
+        k1 = k1.wrapping_mul(C2);
+        h1 ^= k1;
+    }
+    h1 ^= data.len() as u32;
+    h1 ^= h1 >> 16;
+    h1 = h1.wrapping_mul(0x85ebca6b);
+    h1 ^= h1 >> 13;
+    h1 = h1.wrapping_mul(0xc2b2ae35);
+    h1 ^= h1 >> 16;
+    h1
+}
+
+/// Shodan-compatible favicon hash: base64 (76-char lines) of the raw favicon
+/// bytes, MurmurHash3 x86 32-bit, returned as a signed 32-bit integer.
+pub fn favicon_hash(favicon: &[u8]) -> i32 {
+    murmur3_32(base64_mime(favicon).as_bytes(), 0) as i32
+}
+
+/// One entry in the favicon hash table (`data/tech_favicon_map.json`).
+#[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
+pub struct FaviconEntry {
+    pub hash: i32,
+    pub product: String,
+    #[serde(default)]
+    pub vendor: Option<String>,
+    #[serde(default)]
+    pub name: Option<String>,
+}
+
+/// Hash -> entry table, keyed by the signed 32-bit hash.
+pub type FaviconMap = BTreeMap<i32, FaviconEntry>;
+
+#[derive(Deserialize)]
+struct FaviconFile {
+    entries: Vec<FaviconEntry>,
+}
+
+/// Embedded, hand-authored hash table. Deliberately tiny: placeholder values
+/// documented in `data/tech_favicon_map.json`. Not vendored Wappalyzer data.
+const FAVICON_MAP_JSON: &str = include_str!("../../../data/tech_favicon_map.json");
+
+fn favicon_map() -> &'static FaviconMap {
+    static MAP: OnceLock<FaviconMap> = OnceLock::new();
+    MAP.get_or_init(|| {
+        serde_json::from_str::<FaviconFile>(FAVICON_MAP_JSON)
+            .map(|f| f.entries.into_iter().map(|e| (e.hash, e)).collect())
+            .unwrap_or_default()
+    })
+}
+
+/// Look up a favicon hash in the embedded table.
+pub fn lookup_favicon_hash(hash: i32) -> Option<&'static FaviconEntry> {
+    favicon_map().get(&hash)
+}
+
+/// Detect a technology from already-fetched favicon bytes.
+///
+/// Returns `None` on a hash-table miss. On a hit, emits a `Detection` with
+/// `EvidenceMethod::Favicon` (base confidence 0.6 per raw 03 §8) and the hash
+/// as evidence. Reads only the supplied bytes; never fetches anything.
+pub fn detect_from_favicon(favicon: &[u8]) -> Option<Detection> {
+    if favicon.is_empty() {
+        return None;
+    }
+    let hash = favicon_hash(favicon);
+    let entry = lookup_favicon_hash(hash)?;
+    let name = entry.name.clone().unwrap_or_else(|| entry.product.clone());
+    let normalized = normalize_name(&name);
+    let mut tech = normalize_technology(&normalized, None, EvidenceMethod::Favicon);
+    if entry.vendor.is_some() {
+        tech.vendor = entry.vendor.clone();
+    }
+    if entry.product != normalized && !entry.product.is_empty() {
+        tech.product = Some(normalize_name(&entry.product));
+    }
+    if tech.name.is_empty() {
+        return None;
+    }
+    Some(Detection {
+        tech,
+        evidence: format!("favicon:mmh3={hash}"),
+    })
 }
 
 /// Tool wrapper: detect technologies from headers the caller already fetched.
@@ -334,5 +499,78 @@ mod tests {
     async fn tool_rejects_missing_headers() {
         let err = TechDetectTool.execute(json!({})).await.unwrap_err();
         assert!(matches!(err, ToolError::InvalidArgs { .. }));
+    }
+
+    // -- A4: favicon mmh3 hash identity signal ----------------------------
+
+    /// Deterministic fixture bytes standing in for a fetched favicon. Its
+    /// base64-mime mmh3 hash is the table entry in `data/tech_favicon_map.json`.
+    fn favicon_fixture() -> Vec<u8> {
+        b"deep-eye-favicon-fixture-acme-panel-v1\x00\x01\x02\x03".to_vec()
+    }
+
+    #[test]
+    fn mmh3_matches_reference_vectors() {
+        // Reference MurmurHash3 x86 32-bit outputs for seed 0.
+        assert_eq!(murmur3_32(b"", 0), 0);
+        assert_eq!(murmur3_32(b"foo", 0) as i32, -156908512);
+        assert_eq!(murmur3_32(b"hello", 0) as i32, 613153351);
+    }
+
+    #[test]
+    fn mime_base64_matches_reference() {
+        assert_eq!(base64_mime(b""), "");
+        assert_eq!(base64_mime(b"f"), "Zg==\n");
+        assert_eq!(base64_mime(b"fo"), "Zm8=\n");
+        assert_eq!(base64_mime(b"foo"), "Zm9v\n");
+        // 57 input bytes produce exactly 76 base64 chars, then a newline.
+        let long: Vec<u8> = (0..57u8).collect();
+        let encoded = base64_mime(&long);
+        assert_eq!(encoded.len(), 77);
+        assert_eq!(&encoded[76..], "\n");
+        assert!(encoded.bytes().take(76).all(|b| b != b'\n'));
+        // 58 bytes: 80 base64 chars wrap to 76 + newline + 4 + newline.
+        let long: Vec<u8> = (0..58u8).collect();
+        let encoded = base64_mime(&long);
+        assert_eq!(encoded.matches('\n').count(), 2);
+        assert_eq!(encoded.len(), 82);
+    }
+
+    #[test]
+    fn favicon_fixture_hash_is_stable_and_signed() {
+        let bytes = favicon_fixture();
+        let hash = favicon_hash(&bytes);
+        assert_eq!(hash, 1262303957);
+        assert_eq!(favicon_hash(&bytes), hash);
+        // A short common input yields a negative signed hash.
+        assert_eq!(favicon_hash(b"hello world"), -1787112514);
+        assert!(favicon_hash(b"hello world") < 0);
+    }
+
+    #[test]
+    fn favicon_hash_miss_yields_no_finding() {
+        assert_eq!(lookup_favicon_hash(1), None);
+        assert!(detect_from_favicon(b"unlisted favicon bytes").is_none());
+        assert!(detect_from_favicon(b"").is_none());
+        assert_eq!(
+            lookup_favicon_hash(favicon_hash(&favicon_fixture()))
+                .unwrap()
+                .product,
+            "acme_panel"
+        );
+    }
+
+    #[test]
+    fn favicon_hash_match_yields_favicon_detection_at_0_6() {
+        let d = detect_from_favicon(&favicon_fixture()).expect("fixture is in map");
+        assert_eq!(d.tech.name, "acme_panel");
+        assert_eq!(d.tech.vendor.as_deref(), Some("acme"));
+        assert_eq!(d.tech.product.as_deref(), Some("acme_panel"));
+        assert_eq!(d.tech.version, None);
+        assert_eq!(d.tech.method, EvidenceMethod::Favicon);
+        // Confidence per raw 03 §8: favicon hash match x0.6; unversioned
+        // favicon detections stay at the base 0.6 (no version signal).
+        assert!((d.confidence() - 0.6).abs() < 1e-9);
+        assert_eq!(d.evidence, "favicon:mmh3=1262303957");
     }
 }
