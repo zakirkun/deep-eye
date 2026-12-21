@@ -1,0 +1,59 @@
+id: ac-0106-snmp-community
+name: SNMP default community string exposure
+category: network
+tech_stack:
+- product: SNMP
+  vendor: Various
+  versions: "v1/v2c with public/private community"
+cve_ids: []
+prerequisites:
+- SNMP 161 exposed
+- Default community strings
+- Writable OIDs
+stages:
+- phase: recon
+  summary: SNMP walk with default communities.
+  observables:
+  - sysDescr responses
+  - Community accepted
+- phase: initial-access
+  summary: Enumerate interfaces, routes and ARP tables.
+  observables:
+  - IF-MIB data
+  - ARP entries
+- phase: execution
+  summary: Config OIDs written to alter device state.
+  observables:
+  - SET requests
+  - Config change trap
+- phase: impact
+  summary: Network device reconfiguration.
+  observables:
+  - Routing changes
+  - ACL disabled
+detection:
+  sigma_rules:
+  - SNMP Default Community String Used
+  - SNMP SET Request Anomaly
+  - SNMP Bulk Walk
+  attack_techniques:
+  - T1602.002
+  - T1046
+  log_sources:
+  - SNMP traps
+  - device syslog
+  - NetFlow
+hardening:
+- Use SNMPv3 with auth and privacy
+- Disable v1/v2c
+- Restrict 161 to management
+mitigation:
+- ACLs on management plane
+- Community rotation
+- Monitoring of SET operations
+references:
+- https://www.cisco.com/c/en/us/support/docs/ip/simple-network-management-protocol-snmp/12661-snmpv3.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

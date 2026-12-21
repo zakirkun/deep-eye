@@ -1,0 +1,64 @@
+id: ac-0085-mssql-xp-cmdshell
+name: MSSQL xp_cmdshell abuse from leaked credentials
+category: database
+tech_stack:
+- product: Microsoft SQL Server
+  vendor: Microsoft
+  versions: "Any version with xp_cmdshell enabled"
+cve_ids: []
+prerequisites:
+- Valid SQL login with sysadmin or CONTROL SERVER
+- xp_cmdshell enabled
+stages:
+- phase: recon
+  summary: Enumerate SQL instances on 1433 and auth modes.
+  observables:
+  - SQL Browser response
+  - 1433 open
+- phase: initial-access
+  summary: Login with leaked or brute-forced credentials.
+  observables:
+  - Successful login from new host
+  - Failed login burst
+- phase: execution
+  summary: xp_cmdshell or CLR assembly runs OS commands.
+  observables:
+  - sqlservr.exe child process
+  - cmd.exe/powershell spawned
+- phase: persistence
+  summary: SQL Agent job scheduled for re-entry.
+  observables:
+  - New job in msdb
+  - Job step with shell
+- phase: impact
+  summary: Host compromise and data theft from DB.
+  observables:
+  - BACKUP to share
+  - Credential dump
+detection:
+  sigma_rules:
+  - MSSQL xp_cmdshell Execution
+  - sqlservr.exe Spawning Shell
+  - SQL Agent Job Created
+  attack_techniques:
+  - T1059.003
+  - T1505
+  - T1078
+  log_sources:
+  - SQL Server audit
+  - Windows Security log
+  - Sysmon process creation
+hardening:
+- Disable xp_cmdshell
+- Least-privilege SQL logins
+- Windows auth with MFA
+mitigation:
+- Service account hardening
+- Network restrictions
+- Alert on job creation
+references:
+- https://learn.microsoft.com/en-us/sql/database-engine/configure-windows/xp-cmdshell-server-configuration-option
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

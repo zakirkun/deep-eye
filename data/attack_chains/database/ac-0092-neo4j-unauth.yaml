@@ -1,0 +1,58 @@
+id: ac-0092-neo4j-unauth
+name: Neo4j default credentials and graph data exposure
+category: database
+tech_stack:
+- product: Neo4j
+  vendor: Neo4j
+  versions: "3.x with default neo4j/neo4j"
+cve_ids: []
+prerequisites:
+- Bolt 7687 and HTTP 7474 exposed
+- Default credentials unchanged
+stages:
+- phase: recon
+  summary: Probe 7474 browser and 7687 Bolt.
+  observables:
+  - Neo4j browser page
+  - Bolt handshake
+- phase: initial-access
+  summary: Login with default or leaked credentials.
+  observables:
+  - Successful Bolt session
+  - Cypher queries
+- phase: execution
+  summary: APOC or procedure abuse executes code.
+  observables:
+  - dbms.procedures calls
+  - LOAD CSV from remote host
+- phase: impact
+  summary: Graph data and embedded credentials disclosed.
+  observables:
+  - MATCH exports
+  - Pivot to linked services
+detection:
+  sigma_rules:
+  - Neo4j Default Credential Login
+  - Neo4j APOC Procedure Abuse
+  - Bulk Cypher Data Export
+  attack_techniques:
+  - T1078
+  - T1530
+  log_sources:
+  - Neo4j debug log
+  - network flow logs
+  - EDR events
+hardening:
+- Change default password
+- Restrict 7474/7687
+- Disable unused procedures
+mitigation:
+- TLS
+- Reverse proxy auth
+- Network policy
+references:
+- https://neo4j.com/docs/operations-manual/current/security/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

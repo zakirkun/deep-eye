@@ -1,0 +1,57 @@
+id: ac-0021-nginx-alias-traversal
+name: Nginx alias off-by-slash path traversal
+category: web-server
+tech_stack:
+- product: nginx
+  vendor: F5
+  versions: "<1.21.1 default alias config patterns"
+cve_ids: []
+prerequisites:
+- location block with alias lacking trailing slash
+- Static files served
+stages:
+- phase: recon
+  summary: Enumerate static paths and probe ../ after alias prefixes.
+  observables:
+  - /static../ responses
+  - Directory listing toggles
+- phase: initial-access
+  summary: Traversal reads files outside alias root.
+  observables:
+  - Encoded dot segments
+  - 200 on unexpected paths
+- phase: execution
+  summary: Read files outside the alias root through encoded traversal.
+  observables:
+  - GET with %2e%2e sequences returns 200
+  - Response body contains /etc/passwd-like content
+- phase: impact
+  summary: Config and credential file disclosure.
+  observables:
+  - /etc/nginx/nginx.conf fetch
+  - Source code disclosure
+detection:
+  sigma_rules:
+  - Nginx Alias Traversal Request Pattern
+  - Sensitive Path Access Outside Web Root
+  attack_techniques:
+  - T1190
+  - T1083
+  log_sources:
+  - nginx access log
+  - nginx error log
+  - WAF logs
+hardening:
+- Use root instead of alias or add trailing slash
+- Upgrade nginx
+- Set autoindex off
+mitigation:
+- WAF path normalization
+- Filesystem permissions
+- Config review automation
+references:
+- https://nginx.org/en/security_advisories.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

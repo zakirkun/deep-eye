@@ -46,7 +46,7 @@ fn container_tools_need_kali_and_network() {
         .into_iter()
         .filter(|m| m.id.starts_with("container_"))
         .collect();
-    assert_eq!(tools.len(), 16);
+    assert_eq!(tools.len(), deep_eye_tools::container::TOOL_REGISTRY.len());
     let kali = ModuleCapability::NEEDS_CONTAINER_KALI | ModuleCapability::NEEDS_NETWORK;
     for tool in tools {
         assert!(
@@ -138,24 +138,16 @@ fn check_ids_match_engine_dispatch() {
 
 #[test]
 fn tool_ids_match_container_registry() {
-    let source = std::fs::read_to_string(concat!(
-        env!("CARGO_MANIFEST_DIR"),
-        "/../deep-eye-tools/src/container.rs"
-    ))
-    .expect("container.rs");
-    let mut tools = std::collections::BTreeSet::new();
-    for line in source.lines() {
-        if let Some(rest) = line.trim().strip_prefix("name: \"") {
-            if let Some(end) = rest.find('"') {
-                tools.insert(rest[..end].to_string());
-            }
-        }
-    }
-    assert_eq!(
-        tools.len(),
-        16,
-        "unexpected tool registry size: {:?}",
-        tools
+    // Source of truth: the curated registry itself (split per category in
+    // crates/deep-eye-tools/src/registry/).
+    let tools: std::collections::BTreeSet<String> = deep_eye_tools::container::TOOL_REGISTRY
+        .iter()
+        .map(|m| m.name.to_string())
+        .collect();
+    assert!(
+        tools.len() >= 116,
+        "expected at least 116 curated tools, found {}",
+        tools.len()
     );
     let registry = registry();
     let registered: std::collections::BTreeSet<String> = registry

@@ -1,6 +1,5 @@
-# Curated authorized-use pentest toolset image (Kali Rolling).
-# Tools NOT needed on host: run all external pentest binaries through this container.
-# Build: scripts/build-kali-tools.sh (or: docker build -t deep-eye/kali-tools:latest -f docker/kali-tools/Dockerfile .)
+# Curated authorized-use pentest + defensive toolset image (Kali Rolling).
+# Build: scripts/build-kali-tools.sh
 FROM kalilinux/kali-rolling
 
 ENV DEBIAN_FRONTEND=noninteractive \
@@ -8,41 +7,48 @@ ENV DEBIAN_FRONTEND=noninteractive \
     LC_ALL=C.UTF-8 \
     PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 
-# Curated P0/P1 toolset verified available in kali-rolling apt as of build time.
-# Keep this list explicit; no full metapackage (kali-linux-everything) by design.
+# Every package below was verified to exist in kali-rolling with
+# `apt-cache policy` + `apt-get install -s` before being added (see docs/KALI_DOCKER.md).
+# Explicit list by design: no kali-linux-everything metapackage, no host binaries.
 RUN apt-get update \
     && apt-get install -y --no-install-recommends \
-        ca-certificates \
-        curl \
-        jq \
-        openssl \
-        bind9-dnsutils \
-        nmap \
-        httpx-toolkit \
-        nuclei \
-        subfinder \
-        naabu \
-        testssl.sh \
-        nikto \
-        ffuf \
-        gobuster \
-        sqlmap \
-        whatweb \
-        wafw00f \
-        seclists \
+        adb afflib-tools aide aircrack-ng apktool arp-scan bind9-dnsutils binwalk bully \
+        ca-certificates cadaver certipy-ad cewl chkrootkit chntpw clamav cmseek commix crunch \
+        curl dc3dd ddrescue dex2jar dirb dirsearch dnsenum dnsmap dnsrecon dnsx dsniff \
+        enum4linux enum4linux-ng ettercap-text-only ewf-tools fastboot feroxbuster ffuf fierce \
+        file foremost fping gddrescue gitleaks gobuster gospider gpp-decrypt grype h8mail \
+        hakrawler hashcat hashdeep hcxdumptool hcxtools hping3 httpx-toolkit hydra ifuse \
+        impacket-scripts jadx joomscan jq kismet krb5-user kubectl ldap-utils \
+        libimage-exiftool-perl libimobiledevice-utils libplist-utils lynis masscan medusa mitm6 \
+        mitmproxy naabu nbtscan ncat ncrack netdiscover netexec ngrep nikto nmap nuclei openssl \
+        photorec pixiewps proxychains4 python3-yara qsreplace radare2 reaver regripper \
+        responder rizin rkhunter rmlint scalpel sherlock sigma-cli sleuthkit smbclient smbmap \
+        socat sqlmap sslscan sslsplit sslstrip sslyze subfinder subjack sublist3r tcpdump \
+        tcpflow testdisk testssl.sh theharvester tlssled traceroute tshark unzip wafw00f wfuzz \
+        whatweb whois wifite wpscan xsser xsstrike xxd xz-utils yara zip \
     && apt-get purge -y --auto-remove \
-    && rm -rf /var/lib/apt/lists/* \
+    && rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/* /usr/share/locale/* /var/cache/* \
     && useradd -m -u 10001 -s /usr/sbin/nologin tooluser
 
-# Wordlists exposed read-only from container; host needs none.
-# SecLists is at /usr/share/seclists; /wordlists symlink for stable adapter path.
+# Wordlists: the small `wordlists` package keeps the image lean (SecLists optional).
 RUN mkdir -p /output /work /wordlists /home/tooluser/.config /home/tooluser/.cache \
-    && ln -s /usr/share/seclists /wordlists/kali \
+    && ln -s /usr/share/wordlists /wordlists/kali \
     && chown -R tooluser:tooluser /output /work /home/tooluser \
     && chmod 0755 /output /work
 
-# httpx-toolkit installs /usr/bin/httpx-toolkit to avoid clashing with Python httpx
-RUN ln -s /usr/bin/httpx-toolkit /usr/local/bin/httpx
+# Package/binary name mismatches (recorded in docs/KALI_DOCKER.md):
+#   httpx-toolkit -> httpx CLI, testssl.sh -> testssl, certipy-ad -> certipy,
+#   sigma-cli -> sigma, responder lives in /usr/sbin, gddrescue -> dd_rescue
+RUN ln -s /usr/bin/httpx-toolkit /usr/local/bin/httpx \
+    && ln -s /usr/bin/testssl.sh /usr/local/bin/testssl \
+    && ln -s /usr/bin/certipy-ad /usr/local/bin/certipy \
+    && ln -s /usr/bin/sigma-cli /usr/local/bin/sigma \
+    && ln -s /sbin/responder /usr/local/bin/Responder
+
+# nmap ships file capabilities (cap_net_admin/net_raw) which make exec fail under
+# `--cap-drop ALL`. Strip them so unprivileged connect scans work in the hardened
+# runtime; raw/syn scans require the operator to explicitly grant NET_RAW.
+RUN setcap -r /usr/lib/nmap/nmap 2>/dev/null || true
 
 USER 10001:10001
 WORKDIR /work
@@ -50,5 +56,5 @@ ENTRYPOINT []
 CMD ["bash", "-lc", "echo 'deep-eye kali-tools image; pass a tool command, e.g. nmap --version'"]
 
 LABEL org.opencontainers.image.title="deep-eye-kali-tools" \
-      org.opencontainers.image.description="Curated Kali Rolling tool runtime for Deep Eye container-backed tools" \
-      org.opencontainers.image.licenses="Various (GPL/BSD/MIT per package; see /usr/share/doc/*/copyright)"
+      org.opencontainers.image.description="Curated Kali Rolling pentest and defensive tool runtime for Deep Eye container-backed tools" \
+      org.opencontainers.image.licenses="Various (GPL/BSD/MIT/Apache per package; see /usr/share/doc/*/copyright)"

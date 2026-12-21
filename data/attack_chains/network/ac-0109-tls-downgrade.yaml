@@ -1,0 +1,60 @@
+id: ac-0109-tls-downgrade
+name: TLS downgrade and weak cipher abuse
+category: network
+tech_stack:
+- product: TLS
+  vendor: IETF
+  versions: "TLS 1.0/1.1, RC4, or no HSTS"
+cve_ids:
+- CVE-2014-3566
+prerequisites:
+- Legacy TLS versions enabled
+- Weak cipher suites
+- No HSTS
+stages:
+- phase: recon
+  summary: Scan for supported protocols and ciphers.
+  observables:
+  - TLS 1.0 handshake success
+  - RC4 negotiated
+- phase: initial-access
+  summary: Active downgrade during handshake.
+  observables:
+  - Repeated handshake failures
+  - Cipher mismatch alerts
+- phase: execution
+  summary: Decrypt or modify session traffic.
+  observables:
+  - Cleartext cookies in logs
+  - Injected responses
+- phase: impact
+  summary: Session hijack and credential theft.
+  observables:
+  - Session token replay
+  - Data tampering
+detection:
+  sigma_rules:
+  - TLS Downgrade Handshake Pattern
+  - Weak Cipher Suite Negotiation
+  - HSTS Header Missing
+  attack_techniques:
+  - T1557
+  - T1040
+  log_sources:
+  - Zeek ssl logs
+  - proxy logs
+  - IDS
+hardening:
+- Disable TLS <1.2
+- Remove RC4/3DES
+- Enable HSTS with preload
+mitigation:
+- Certificate pinning
+- Modern cipher suites
+- Monitor certificate transparency
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2014-3566
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

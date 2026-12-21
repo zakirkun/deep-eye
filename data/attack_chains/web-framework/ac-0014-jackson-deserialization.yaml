@@ -1,0 +1,62 @@
+id: ac-0014-jackson-deserialization
+name: Jackson polymorphic default typing deserialization RCE
+category: web-framework
+tech_stack:
+- product: jackson-databind
+  vendor: FasterXML
+  versions: "<2.9.10.8 / <2.10.5.3 etc. per gadget"
+cve_ids:
+- CVE-2017-7525
+- CVE-2020-8840
+prerequisites:
+- enableDefaultTyping or polymorphic typing on untrusted input
+- Gadget library on classpath
+stages:
+- phase: recon
+  summary: Identify Java JSON APIs and error traces naming databind.
+  observables:
+  - com.fasterxml.jackson databind in errors
+  - JSON content-type APIs
+- phase: initial-access
+  summary: Polymorphic type id in JSON resolves to gadget class.
+  observables:
+  - '@class/["class"] type ids in body'
+  - Unexpected class in error log
+- phase: execution
+  summary: Gadget executes JNDI or template code.
+  observables:
+  - LDAP/RMI egress
+  - java child process
+- phase: impact
+  summary: Remote code execution in app context.
+  observables:
+  - Secrets access
+  - Persistence in app config
+detection:
+  sigma_rules:
+  - Jackson Polymorphic Type Id in Request Body
+  - JNDI Egress from Application Server
+  - Unexpected Class Instantiation Error
+  attack_techniques:
+  - T1190
+  - T1059.007
+  log_sources:
+  - webserver access log
+  - application log
+  - EDR network events
+hardening:
+- Upgrade databind and use allowlists
+- Disable default typing
+- Prefer non-polymorphic DTOs
+mitigation:
+- WAF type-id signatures
+- Jackson blacklist defaults
+- Egress filtering
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2017-7525
+- https://nvd.nist.gov/vuln/detail/CVE-2020-8840
+- https://github.com/FasterXML/jackson-databind/issues/1723
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

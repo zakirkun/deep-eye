@@ -1,0 +1,59 @@
+id: ac-0123-android-task-hijacking
+name: Android task hijacking via task affinity
+category: mobile
+tech_stack:
+- product: Android Activity Manager task affinity
+  vendor: Various
+  versions: "Task affinity defaults without FLAG_SECURE"
+cve_ids: []
+prerequisites:
+- Default taskAffinity used by sensitive activity
+- No launch mode hardening
+- No screen protection
+stages:
+- phase: recon
+  summary: Observe task behaviour and activity launch modes.
+  observables:
+  - Single instance tasks
+  - Launch mode standard
+- phase: initial-access
+  summary: Malicious app registers same task affinity.
+  observables:
+  - Task moves to attacker app
+  - Back stack manipulation
+- phase: execution
+  summary: Phishing screen shown inside victim task.
+  observables:
+  - UI overlay capture
+  - Credential entry
+- phase: impact
+  summary: Credential theft from banking or corporate app.
+  observables:
+  - Login form mismatch
+  - Token use from attacker
+detection:
+  sigma_rules:
+  - Task Affinity Collision Between Apps
+  - Screen Overlay Detected
+  - Credential Entry in Non-Foreground App
+  attack_techniques:
+  - T1417
+  - T1626
+  log_sources:
+  - Android telemetry
+  - MDM
+  - backend auth anomaly
+hardening:
+- Set taskAffinity empty for sensitive activities
+- Use FLAG_SECURE
+- Detect overlay
+mitigation:
+- App attestation
+- Server anomaly detection
+- Repackaging protection
+references:
+- https://developer.android.com/guide/topics/manifest/activity-element#aff
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

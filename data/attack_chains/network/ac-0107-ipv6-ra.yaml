@@ -1,0 +1,58 @@
+id: ac-0107-ipv6-ra
+name: IPv6 router advertisement spoofing
+category: network
+tech_stack:
+- product: IPv6 neighbor discovery
+  vendor: Various
+  versions: "No RA Guard"
+cve_ids: []
+prerequisites:
+- IPv6 enabled on segment
+- No RA Guard or DHCPv6 snooping
+stages:
+- phase: recon
+  summary: Check for IPv6 link-local reachability.
+  observables:
+  - 'fe80:: traffic'
+  - NDP tables
+- phase: initial-access
+  summary: Rogue RA advertises attacker as default gateway.
+  observables:
+  - New default route via attacker
+  - NDP entries
+- phase: execution
+  summary: Traffic routed through attacker.
+  observables:
+  - On-path traffic
+  - DNS server advertisement
+- phase: impact
+  summary: Credential interception and MITM.
+  observables:
+  - Cleartext auth capture
+  - Traffic manipulation
+detection:
+  sigma_rules:
+  - Rogue IPv6 Router Advertisement
+  - IPv6 Default Route Change
+  - Rogue DHCPv6 Server
+  attack_techniques:
+  - T1557
+  - T1016
+  log_sources:
+  - switch logs
+  - Zeek
+  - IDS
+hardening:
+- Enable RA Guard and DHCPv6 snooping
+- Disable unused IPv6
+- Port security
+mitigation:
+- 802.1X
+- Network segmentation
+- Monitor NDP anomalies
+references:
+- https://www.cisco.com/c/en/us/td/docs/ios-xml/ios/ipv6_basic/configuration/15-mt/ip6b-15-mt-book/ip6-ra-guard.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

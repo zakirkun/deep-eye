@@ -1,0 +1,60 @@
+id: ac-0022-tomcat-ghostcat-ajp
+name: Tomcat AJP Ghostcat file read/inclusion
+category: web-server
+tech_stack:
+- product: Apache Tomcat
+  vendor: Apache
+  versions: "9.0.0-9.0.30, 8.5.0-8.5.50, 7.0.0-7.0.99"
+cve_ids:
+- CVE-2020-1938
+prerequisites:
+- AJP connector exposed (8009)
+- Default AJP secret absent
+stages:
+- phase: recon
+  summary: Port scan for 8009 and Tomcat version banners.
+  observables:
+  - 8009 open
+  - Tomcat manager page
+- phase: initial-access
+  summary: AJP request with crafted attributes reads or includes webapp files.
+  observables:
+  - AJP packets referencing WEB-INF
+  - File reads via include
+- phase: execution
+  summary: Include of uploaded JSP yields code execution.
+  observables:
+  - JSP upload then include
+  - java child process
+- phase: impact
+  summary: App compromise via exposed connector.
+  observables:
+  - Config disclosure
+  - Session hijack
+detection:
+  sigma_rules:
+  - AJP Connector Anomalous File Inclusion
+  - Unexpected Access to WEB-INF Paths
+  - Tomcat JSP Upload
+  attack_techniques:
+  - T1190
+  - T1083
+  log_sources:
+  - Tomcat access log
+  - network flow logs
+  - EDR process events
+hardening:
+- Upgrade to 9.0.31/8.5.51/7.0.100
+- Disable AJP or bind to localhost
+- Set AJP secret
+mitigation:
+- Firewall 8009
+- Remove manager app
+- Integrity monitoring on webapps
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2020-1938
+- https://tomcat.apache.org/security-9.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

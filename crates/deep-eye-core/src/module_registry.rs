@@ -67,6 +67,8 @@ impl ModuleCapability {
     pub const READS_UNTRUSTED_INPUT: ModuleCapability = ModuleCapability(1 << 4);
     /// Sends no attack payloads; safe in passive mode.
     pub const PASSIVE_ONLY: ModuleCapability = ModuleCapability(1 << 5);
+    /// Writes files (evidence, images, wordlists) inside the container.
+    pub const WRITES_FILES: ModuleCapability = ModuleCapability(1 << 6);
     /// No capabilities.
     pub const NONE: ModuleCapability = ModuleCapability(0);
 

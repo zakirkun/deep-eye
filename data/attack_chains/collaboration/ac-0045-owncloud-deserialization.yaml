@@ -1,0 +1,60 @@
+id: ac-0045-owncloud-deserialization
+name: ownCloud graphapi deserialization to RCE
+category: collaboration
+tech_stack:
+- product: ownCloud
+  vendor: ownCloud
+  versions: "graphapi <0.3.0 / 10.11-10.13"
+cve_ids:
+- CVE-2023-49103
+prerequisites:
+- ownCloud with graphapi app
+- Publicly reachable instance
+stages:
+- phase: recon
+  summary: Detect ownCloud branding and app assets.
+  observables:
+  - ownCloud login page
+  - /apps/graphapi/ 200
+- phase: initial-access
+  summary: graphapi phpinfo endpoint leaks environment and enables follow-on access.
+  observables:
+  - /apps/graphapi/vendor/microsoft/microsoft-graph/tests/GetPhpInfo.php
+  - Env vars in response
+- phase: execution
+  summary: Leaked credentials used to reach admin or DB.
+  observables:
+  - Admin login success
+  - DB connections
+- phase: impact
+  summary: Cloud storage data and provider credentials exposed.
+  observables:
+  - S3 keys abuse
+  - Bulk file download
+detection:
+  sigma_rules:
+  - ownCloud graphapi phpinfo Exposure
+  - Environment Variable Disclosure
+  - Admin Login After Disclosure
+  attack_techniques:
+  - T1190
+  - T1552.001
+  log_sources:
+  - ownCloud access log
+  - web server log
+  - cloud audit logs
+hardening:
+- Disable graphapi app
+- Update to fixed release
+- Rotate environment secrets
+mitigation:
+- Block phpinfo paths
+- Secret rotation
+- Network allowlist
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2023-49103
+- https://owncloud.com/security-advisories/disclosure-of-sensitive-credentials-and-configuration-in-container-deployments/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

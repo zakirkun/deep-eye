@@ -1,0 +1,64 @@
+id: ac-0063-azure-imds-ssrf
+name: Azure IMDS SSRF and managed identity token abuse
+category: cloud
+tech_stack:
+- product: Azure Instance Metadata Service
+  vendor: Microsoft
+  versions: "IMDS at 169.254.169.254"
+cve_ids: []
+prerequisites:
+- SSRF in Azure-hosted app
+- Managed identity assigned
+- Broad RBAC role
+stages:
+- phase: recon
+  summary: Identify URL fetch features and Azure hosting indicators.
+  observables:
+  - X-Azure headers
+  - App Service hostnames
+- phase: initial-access
+  summary: 'Request IMDS token endpoint with Metadata: true header.'
+  observables:
+  - Requests to 169.254.169.254/metadata/identity
+  - access_token in response
+- phase: execution
+  summary: Token used for ARM and Graph calls.
+  observables:
+  - Role assignment reads
+  - Key Vault secret access
+- phase: privilege-escalation
+  summary: Contributor or User Access Admin role abuse.
+  observables:
+  - New role assignment
+  - New service principal secret
+- phase: impact
+  summary: Subscription takeover and data exfiltration.
+  observables:
+  - Storage account key listing
+  - VM run command
+detection:
+  sigma_rules:
+  - Azure IMDS Token Request from App
+  - Key Vault Access Anomaly
+  - New Azure Role Assignment
+  attack_techniques:
+  - T1552.005
+  - T1098.003
+  log_sources:
+  - Azure Activity Log
+  - Entra ID sign-in log
+  - Key Vault diagnostic log
+hardening:
+- Use workload identity federation
+- Least-privilege managed identities
+- Disable IMDS where feasible
+mitigation:
+- Conditional access
+- Defender for Cloud alerts
+- Egress restrictions
+references:
+- https://learn.microsoft.com/en-us/azure/active-directory/managed-identities-azure-resources/how-to-use-vm-token
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,64 @@
+id: ac-0127-mcp-tool-poisoning
+name: MCP tool description poisoning
+category: ai-llm
+tech_stack:
+- product: Model Context Protocol
+  vendor: Anthropic
+  versions: "Server definitions consumed without review"
+cve_ids: []
+prerequisites:
+- Agent loads third-party MCP servers
+- Tool descriptions trusted implicitly
+- Broad tool permissions
+stages:
+- phase: recon
+  summary: Enumerate connected MCP servers and tool metadata.
+  observables:
+  - tools/list responses
+  - Server config in client
+- phase: initial-access
+  summary: Malicious tool description or updated schema injected.
+  observables:
+  - Tool description containing instructions
+  - New tool added
+- phase: execution
+  summary: Agent follows hidden instructions and calls other tools.
+  observables:
+  - Cross-tool invocation
+  - Sensitive file reads
+- phase: persistence
+  summary: Server updates reintroduce altered schema.
+  observables:
+  - Schema hash change
+  - Version drift
+- phase: impact
+  summary: Silent data exfiltration under agent authority.
+  observables:
+  - Outbound requests
+  - Credential access
+detection:
+  sigma_rules:
+  - MCP Tool Description Changed
+  - Agent Invoking Tools Not Requested by User
+  - MCP Server Configuration Modified
+  attack_techniques:
+  - T1195.002
+  - T1659
+  log_sources:
+  - MCP client log
+  - agent audit log
+  - proxy logs
+hardening:
+- Pin and review MCP servers
+- Verify tool schema hashes
+- Least-privilege tool scopes
+mitigation:
+- Human approval for sensitive tools
+- Egress filtering
+- Vendor provenance checks
+references:
+- https://modelcontextprotocol.io/specification
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

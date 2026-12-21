@@ -1,0 +1,63 @@
+id: ac-0100-asrep-roasting
+name: AS-REP roasting accounts without preauth
+category: crypto-identity
+tech_stack:
+- product: Active Directory Kerberos pre-auth AS-REP
+  vendor: Microsoft
+  versions: "Accounts with DONT_REQUIRE_PREAUTH"
+cve_ids: []
+prerequisites:
+- Account with Kerberos preauth disabled
+- Weak password
+stages:
+- phase: recon
+  summary: Enumerate accounts with preauth disabled.
+  observables:
+  - userAccountControl flag 0x400000
+  - LDAP queries
+- phase: initial-access
+  summary: AS-REQ returns encrypted timestamp for offline crack.
+  observables:
+  - 4768 without preauth
+  - AS-REP hashes captured
+- phase: execution
+  summary: Cracked password used for initial logon.
+  observables:
+  - 4624 logon from new host
+  - Failed logons before success
+- phase: lateral-movement
+  summary: Credential reuse across estate.
+  observables:
+  - SMB/RDP from attacker host
+  - New admin sessions
+- phase: impact
+  summary: Account and domain compromise.
+  observables:
+  - Group membership change
+  - Data access
+detection:
+  sigma_rules:
+  - AS-REP Roasting Kerberos Requests
+  - Account with Preauth Disabled
+  - Logon from New Workstation
+  attack_techniques:
+  - T1558.004
+  - T1110.002
+  log_sources:
+  - Windows Security log 4768
+  - DC audit
+  - EDR
+hardening:
+- Require Kerberos preauth
+- Strong passwords and rotation
+- Audit UAC flags
+mitigation:
+- Passwordless auth
+- Honeytoken accounts
+- Tiered admin
+references:
+- https://attack.mitre.org/techniques/T1558/004/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

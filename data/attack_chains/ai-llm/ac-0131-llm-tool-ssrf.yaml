@@ -1,0 +1,64 @@
+id: ac-0131-llm-tool-ssrf
+name: SSRF through LLM tool URL fetching
+category: ai-llm
+tech_stack:
+- product: LLM tool integrations
+  vendor: Various
+  versions: "Agents with fetch or browse tools"
+cve_ids: []
+prerequisites:
+- Agent can fetch arbitrary URLs
+- No egress filtering
+- Metadata endpoints reachable
+stages:
+- phase: recon
+  summary: Probe fetch tool behaviour with internal targets.
+  observables:
+  - URL fetch tool in schema
+  - Error text showing internal IPs
+- phase: initial-access
+  summary: Prompt or document directs agent to internal URL.
+  observables:
+  - Requests to 169.254.169.254 or intranet
+  - Tool logs with private IPs
+- phase: execution
+  summary: Fetched content returned to model and user.
+  observables:
+  - Response containing internal data
+  - Repeated internal fetches
+- phase: privilege-escalation
+  summary: Metadata credentials reused.
+  observables:
+  - Cloud API calls from agent host
+  - New session tokens
+- phase: impact
+  summary: Internal data and credential exposure.
+  observables:
+  - Data exfiltration
+  - Lateral access
+detection:
+  sigma_rules:
+  - Agent Fetching Private IP Ranges
+  - Cloud Metadata Access from Agent Host
+  - URL Fetch Tool Anomaly
+  attack_techniques:
+  - T1552.005
+  - T1659
+  log_sources:
+  - LLM gateway logs
+  - VPC flow logs
+  - WAF logs
+hardening:
+- URL allowlists for fetch tools
+- Enforce IMDSv2
+- Egress proxy with deny by default
+mitigation:
+- Resolve-and-block private ranges
+- Tool sandboxing
+- Prompt-level restrictions plus policy layer
+references:
+- https://owasp.org/www-project-top-10-for-large-language-model-applications/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

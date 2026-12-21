@@ -13,7 +13,8 @@ __pycache__/
 config/config.yaml
 config/config.yaml.legacy
 logs/
-data/
+data/*
+!data/attack_chains/
 reports/
 *.db
 *.pdf

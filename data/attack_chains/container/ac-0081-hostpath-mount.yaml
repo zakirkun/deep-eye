@@ -1,0 +1,64 @@
+id: ac-0081-hostpath-mount
+name: hostPath mount to node filesystem access
+category: container
+tech_stack:
+- product: Kubernetes hostPath volumes
+  vendor: CNCF
+  versions: "Pods allowed to mount hostPath"
+cve_ids: []
+prerequisites:
+- hostPath volume permitted
+- Pod scheduling on target node
+- No Pod Security Standards
+stages:
+- phase: recon
+  summary: Enumerate pods with hostPath volumes.
+  observables:
+  - Volume spec hostPath
+  - Node name from spec
+- phase: initial-access
+  summary: Mount / or /var/lib/kubelet into pod.
+  observables:
+  - Host files visible in container
+  - Kubelet config read
+- phase: execution
+  summary: Static pod manifests written to kubelet dir.
+  observables:
+  - New static pod file
+  - Root process created
+- phase: persistence
+  summary: Static pod survives API-level deletion.
+  observables:
+  - Manifest persists on node
+  - Restart behaviour
+- phase: impact
+  summary: Node and cluster control.
+  observables:
+  - Secrets read
+  - Cloud role abuse
+detection:
+  sigma_rules:
+  - hostPath Volume to Sensitive Directory
+  - Static Pod Manifest Created
+  - Pod Writing to Kubelet Directory
+  attack_techniques:
+  - T1611
+  - T1610
+  log_sources:
+  - Kubernetes audit log
+  - Falco
+  - node file integrity
+hardening:
+- Pod Security Standards
+- Admission deny hostPath
+- Read-only mounts
+mitigation:
+- Node isolation
+- Runtime detection
+- Config review
+references:
+- https://kubernetes.io/docs/concepts/storage/volumes/#hostpath
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

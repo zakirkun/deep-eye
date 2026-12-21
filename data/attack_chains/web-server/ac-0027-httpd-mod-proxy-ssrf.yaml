@@ -1,0 +1,57 @@
+id: ac-0027-httpd-mod-proxy-ssrf
+name: Apache mod_proxy SSRF to internal services
+category: web-server
+tech_stack:
+- product: Apache HTTP Server
+  vendor: Apache
+  versions: "2.4.x with ProxyPass and open forward proxy"
+cve_ids: []
+prerequisites:
+- Forward proxy enabled without access control
+- ProxyPass to internal hosts
+stages:
+- phase: recon
+  summary: Test absolute-URI requests against httpd.
+  observables:
+  - GET http://internal/ returns 200
+  - Proxy-Agent header
+- phase: initial-access
+  summary: Absolute URI proxied to internal metadata or admin services.
+  observables:
+  - Requests with absolute URIs
+  - X-Forwarded-For anomalies
+- phase: execution
+  summary: Proxy module forwards attacker URL to backend services.
+  observables:
+  - Proxied request to internal host
+  - Backend log showing proxy origin
+- phase: impact
+  summary: Internal service access, metadata credential theft.
+  observables:
+  - 169.254.169.254 access
+  - Internal admin endpoint hits
+detection:
+  sigma_rules:
+  - Forward Proxy Abuse Request Pattern
+  - Cloud Metadata Access via Proxy
+  attack_techniques:
+  - T1090
+  - T1552.005
+  log_sources:
+  - Apache access log
+  - VPC flow logs
+  - WAF logs
+hardening:
+- Disable forward proxying
+- Require ProxyRequests Off
+- Restrict ProxyPass targets
+mitigation:
+- Egress filters
+- IMDSv2 enforcement
+- Network segmentation
+references:
+- https://httpd.apache.org/docs/2.4/mod/mod_proxy.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

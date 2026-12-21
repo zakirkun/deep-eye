@@ -1,0 +1,64 @@
+id: ac-0099-kerberoasting
+name: Kerberoasting service account password cracking
+category: crypto-identity
+tech_stack:
+- product: Active Directory Kerberos SPN tickets
+  vendor: Microsoft
+  versions: "Any domain with SPN accounts and RC4 permitted"
+cve_ids: []
+prerequisites:
+- Domain user can request service tickets
+- Weak service account passwords
+- RC4 enabled
+stages:
+- phase: recon
+  summary: Enumerate SPN accounts via LDAP.
+  observables:
+  - servicePrincipalName queries
+  - Kerberos 4769 events
+- phase: initial-access
+  summary: Request TGS for SPNs.
+  observables:
+  - 4769 with RC4 etype 0x17
+  - Many TGS requests
+- phase: execution
+  summary: Offline crack of ticket to plaintext.
+  observables:
+  - Failed logons with cracked account
+  - New logon from attacker host
+- phase: lateral-movement
+  summary: Service account reused across servers.
+  observables:
+  - SMB/RDP logons
+  - Admin share access
+- phase: impact
+  summary: Privilege escalation to service or admin.
+  observables:
+  - Domain Admin logon
+  - GPO modification
+detection:
+  sigma_rules:
+  - Kerberoasting SPN Ticket Requests
+  - Kerberos RC4 Ticket Request Anomaly
+  - Service Account Logon from New Host
+  attack_techniques:
+  - T1558.003
+  - T1110.002
+  log_sources:
+  - Windows Security log 4769
+  - DC Kerberos log
+  - EDR
+hardening:
+- Use gMSA with 240+ char passwords
+- Disable RC4
+- Audit SPN accounts
+mitigation:
+- Managed identities for services
+- Tiered admin model
+- Honeytoken SPNs
+references:
+- https://attack.mitre.org/techniques/T1558/003/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

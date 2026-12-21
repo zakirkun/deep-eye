@@ -1,0 +1,73 @@
+id: ac-0114-printnightmare
+name: PrintNightmare spooler privilege escalation
+category: desktop
+tech_stack:
+- product: Windows Print Spooler
+  vendor: Microsoft
+  versions: "Windows 10/11 and Server before 2021 patches"
+cve_ids:
+- CVE-2021-34527
+- CVE-2021-1675
+prerequisites:
+- Print Spooler service running
+- Point and Print restrictions absent
+- Attacker has local or domain user access
+stages:
+- phase: recon
+  summary: Check spooler status and print policy.
+  observables:
+  - spoolsv.exe running
+  - PointAndPrint registry keys
+- phase: initial-access
+  summary: RPC call to spooler loads attacker driver DLL.
+  observables:
+  - spoolsv.exe loading DLL from remote path
+  - Print driver install events
+- phase: execution
+  summary: Spooler loads the attacker-supplied driver package.
+  observables:
+  - spoolsv.exe loading DLL from remote share
+  - Print driver install event
+- phase: privilege-escalation
+  summary: SYSTEM-level code execution.
+  observables:
+  - New SYSTEM process
+  - Service creation
+- phase: persistence
+  summary: Malicious print driver remains installed.
+  observables:
+  - Driver in DriverStore
+  - Spooler service restart
+- phase: impact
+  summary: Domain-wide compromise via DC spooler.
+  observables:
+  - Domain Admin access
+  - NTDS dump
+detection:
+  sigma_rules:
+  - Print Spooler Loading DLL from Remote Path
+  - Suspicious Print Driver Installation
+  - Spooler RPC Access Anomaly
+  attack_techniques:
+  - T1068
+  - T1547.010
+  log_sources:
+  - Windows Security log
+  - Sysmon
+  - Print service operational log
+hardening:
+- Patch and disable spooler on DCs
+- Restrict Point and Print
+- Require admin for driver install
+mitigation:
+- RemovePrintSpooler feature
+- Printer driver allowlist
+- RPC filtering
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2021-34527
+- https://nvd.nist.gov/vuln/detail/CVE-2021-1675
+- https://msrc.microsoft.com/update-guide/vulnerability/CVE-2021-34527
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

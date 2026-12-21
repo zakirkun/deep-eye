@@ -1,0 +1,62 @@
+id: ac-0029-airflow-webserver-rce
+name: Apache Airflow example DAG/webserver exposure RCE
+category: web-server
+tech_stack:
+- product: Apache Airflow
+  vendor: Apache
+  versions: "<2.2.4, <2.3.1 per advisory"
+cve_ids:
+- CVE-2020-11981
+- CVE-2022-40127
+prerequisites:
+- Airflow webserver publicly reachable
+- Example DAGs with bash operator enabled
+stages:
+- phase: recon
+  summary: Detect Airflow UI, version, /admin endpoints.
+  observables:
+  - Airflow login page
+  - /health 200
+- phase: initial-access
+  summary: Default credentials or example DAG triggered via UI/API.
+  observables:
+  - POST /api/v1/dags/*/dagRuns
+  - example_bash_operator triggers
+- phase: execution
+  summary: DAG executes command on worker.
+  observables:
+  - airflow worker child process
+  - Task log with shell output
+- phase: impact
+  summary: Cloud credentials and warehouse access from worker role.
+  observables:
+  - Secrets backend access
+  - S3/DWH queries
+detection:
+  sigma_rules:
+  - Airflow DAG Trigger Outside Schedule
+  - Airflow Worker Shell Execution
+  - Default Admin Login to Airflow
+  attack_techniques:
+  - T1078
+  - T1059.004
+  log_sources:
+  - Airflow webserver log
+  - Airflow scheduler log
+  - CloudTrail
+hardening:
+- Upgrade Airflow
+- Change default credentials
+- Disable example DAGs
+mitigation:
+- SSO in front of webserver
+- RBAC roles
+- Network isolation of workers
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2020-11981
+- https://nvd.nist.gov/vuln/detail/CVE-2022-40127
+- https://airflow.apache.org/docs/apache-airflow/stable/security/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

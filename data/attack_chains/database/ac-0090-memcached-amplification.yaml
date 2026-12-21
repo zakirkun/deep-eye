@@ -1,0 +1,60 @@
+id: ac-0090-memcached-amplification
+name: Memcached UDP amplification DDoS
+category: database
+tech_stack:
+- product: Memcached
+  vendor: Memcached
+  versions: "<1.5.6 with UDP enabled"
+cve_ids:
+- CVE-2018-1000115
+prerequisites:
+- UDP 11211 reachable from internet
+- No source restrictions
+- Large cached objects
+stages:
+- phase: recon
+  summary: UDP probe for stats response.
+  observables:
+  - stats command response over UDP
+  - 11211/udp open
+- phase: initial-access
+  summary: Spoofed-source queries cache large values on victim side.
+  observables:
+  - High-bandwidth UDP to victim
+  - Reflected traffic spikes
+- phase: execution
+  summary: Reflector answers spoofed stats requests at scale.
+  observables:
+  - UDP 11211 responses to spoofed source
+  - Traffic spike toward victim
+- phase: impact
+  summary: Volumetric DDoS with high amplification factor.
+  observables:
+  - Upstream link saturation
+  - Provider abuse reports
+detection:
+  sigma_rules:
+  - Memcached UDP Amplification Pattern
+  - Spoofed Source UDP Flood
+  attack_techniques:
+  - T1498.001
+  - T1090
+  log_sources:
+  - NetFlow
+  - router ACL counters
+  - IDS signatures
+hardening:
+- Disable UDP (default since 1.5.6)
+- Bind to localhost
+- Firewall 11211
+mitigation:
+- BCP38 ingress filtering
+- Rate limit UDP
+- Provider coordination
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2018-1000115
+- https://www.us-cert.gov/ncas/alerts/TA18-086A
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

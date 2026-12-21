@@ -1,0 +1,84 @@
+id: ac-0019-exchange-proxylogon-proxyshell
+name: Exchange ProxyLogon/ProxyShell pre-auth to mailbox takeover
+category: web-framework
+tech_stack:
+- product: Microsoft Exchange Server
+  vendor: Microsoft
+  versions: "2013 CU21-23, 2016 CU19-20, 2019 CU8-9"
+cve_ids:
+- CVE-2021-26855
+- CVE-2021-26857
+- CVE-2021-27065
+- CVE-2021-34473
+- CVE-2021-34523
+- CVE-2021-31207
+prerequisites:
+- Internet-facing Exchange OWA/ECP
+- Autodiscover enabled
+- No patched CU
+stages:
+- phase: recon
+  summary: Probe /owa, /autodiscover, /ecp and version headers.
+  observables:
+  - /owa/auth/logon.aspx 200
+  - X-OWA-Version header
+- phase: initial-access
+  summary: SSRF in Front End Transport bypasses auth to backend ECP/autodiscover.
+  observables:
+  - Requests with crafted cookie and /ecp paths
+  - 500 from backend
+- phase: execution
+  summary: Arbitrary file write of webshell via OAB/ECP virtual directories.
+  observables:
+  - New .aspx in OWA dirs
+  - w3wp.exe child process
+- phase: persistence
+  summary: Webshell plus mailbox forwarding rule.
+  observables:
+  - New-InboxRule forwarding
+  - Modified OAB config
+- phase: privilege-escalation
+  summary: Exchange server permissions used to grant mailbox access.
+  observables:
+  - New-RoleAssignment
+  - ACL changes
+- phase: impact
+  summary: Mailbox theft, BEC, lateral AD compromise.
+  observables:
+  - Mail export
+  - OAuth app consent
+detection:
+  sigma_rules:
+  - Exchange OWA Web Shell Written
+  - Suspicious w3wp.exe Child Process
+  - Inbox Forwarding Rule Created
+  - Exchange ECP Virtual Directory Modified
+  attack_techniques:
+  - T1190
+  - T1505.003
+  - T1114.003
+  - T1098.002
+  log_sources:
+  - IIS access log
+  - Exchange logs (HttpProxy, ECP)
+  - Windows Security log
+  - Sysmon file/process events
+hardening:
+- Patch to current Exchange CU
+- Disable ECP from internet
+- Enable AMSI and AV exclusions review
+mitigation:
+- Exchange Extended Protection
+- Block webshell extensions via FSRM
+- Audit mailbox rules
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2021-26855
+- https://nvd.nist.gov/vuln/detail/CVE-2021-26857
+- https://nvd.nist.gov/vuln/detail/CVE-2021-27065
+- https://nvd.nist.gov/vuln/detail/CVE-2021-34473
+- https://nvd.nist.gov/vuln/detail/CVE-2021-34523
+- https://nvd.nist.gov/vuln/detail/CVE-2021-31207
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

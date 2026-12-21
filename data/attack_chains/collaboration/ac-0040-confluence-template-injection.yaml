@@ -1,0 +1,66 @@
+id: ac-0040-confluence-template-injection
+name: Confluence template injection via user macros
+category: collaboration
+tech_stack:
+- product: Confluence Server
+  vendor: Atlassian
+  versions: "<7.4.6, <7.11.6 per advisory"
+cve_ids:
+- CVE-2021-26084
+prerequisites:
+- Confluence Server/Data Center with public pages
+- User macro rendering enabled
+stages:
+- phase: recon
+  summary: Fingerprint Confluence and identify page creation rights.
+  observables:
+  - /login.action 200
+  - Confluence version banner
+- phase: initial-access
+  summary: OGNL in page creation request evaluated server-side.
+  observables:
+  - Encoded OGNL in /pages/doenterpage
+  - 500 with expression errors
+- phase: execution
+  summary: Command execution as confluence user.
+  observables:
+  - java spawning sh
+  - Outbound HTTPS
+- phase: persistence
+  summary: Admin account created and plugin installed.
+  observables:
+  - New admin user
+  - Plugin JAR in install dir
+- phase: impact
+  summary: Documentation and SSO trust compromise.
+  observables:
+  - Space export
+  - LDAP bind credential reuse
+detection:
+  sigma_rules:
+  - Confluence OGNL Expression Submission
+  - New Confluence Administrator
+  - Plugin Installation Without Change Ticket
+  attack_techniques:
+  - T1190
+  - T1059.004
+  - T1136.001
+  log_sources:
+  - Confluence access log
+  - Confluence audit log
+  - EDR process events
+hardening:
+- Upgrade per Atlassian advisory
+- Restrict anonymous page creation
+- Disable user macros
+mitigation:
+- WAF OGNL rules
+- Reverse proxy auth
+- Integrity monitoring
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2021-26084
+- https://confluence.atlassian.com/doc/confluence-security-advisory-2021-08-25-1077906215.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

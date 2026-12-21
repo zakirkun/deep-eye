@@ -1,0 +1,60 @@
+id: ac-0043-rocketchat-nosql-injection
+name: Rocket.Chat NoSQL injection and 2FA bypass
+category: collaboration
+tech_stack:
+- product: Rocket.Chat
+  vendor: Rocket.Chat
+  versions: "<6.5.0, <6.4.1, <6.3.3"
+cve_ids:
+- CVE-2021-22911
+prerequisites:
+- Rocket.Chat with MongoDB backend
+- Public login endpoint
+stages:
+- phase: recon
+  summary: Fingerprint Rocket.Chat version via /api/info.
+  observables:
+  - /api/info version field
+  - Login page assets
+- phase: initial-access
+  summary: Injection in login parameters bypasses authentication.
+  observables:
+  - JSON body with operators
+  - Abnormal 200 on login
+- phase: execution
+  summary: Admin session used to create integrations or webhooks.
+  observables:
+  - New integration
+  - Outgoing webhook configured
+- phase: impact
+  summary: Message history and user data theft.
+  observables:
+  - Bulk message export
+  - User list enumeration
+detection:
+  sigma_rules:
+  - Rocket.Chat Login with Operator Payload
+  - New Integration Created
+  - Bulk Message API Access
+  attack_techniques:
+  - T1190
+  - T1078
+  log_sources:
+  - Rocket.Chat audit log
+  - MongoDB logs
+  - WAF logs
+hardening:
+- Upgrade Rocket.Chat
+- Enforce 2FA
+- Restrict admin API access
+mitigation:
+- Input schema validation
+- IP allowlist for admin
+- Session revocation
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2021-22911
+- https://docs.rocket.chat/docs/security-updates-and-advisories
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

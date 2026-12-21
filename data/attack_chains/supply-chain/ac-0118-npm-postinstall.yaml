@@ -1,0 +1,64 @@
+id: ac-0118-npm-postinstall
+name: npm postinstall script as execution vector
+category: supply-chain
+tech_stack:
+- product: npm
+  vendor: npm
+  versions: "Packages with install scripts"
+cve_ids: []
+prerequisites:
+- Install scripts allowed in CI
+- Over-privileged CI tokens
+- No network egress control
+stages:
+- phase: recon
+  summary: Inspect dependency tree for install scripts.
+  observables:
+  - package.json scripts
+  - --ignore-scripts not used
+- phase: initial-access
+  summary: Malicious or compromised dependency runs postinstall.
+  observables:
+  - node child process during install
+  - Network call to new domain
+- phase: execution
+  summary: Script harvests tokens from env and files.
+  observables:
+  - Reads of ~/.npmrc and CI env
+  - Beaconing
+- phase: persistence
+  summary: Modified lockfile keeps dependency.
+  observables:
+  - Lockfile diff
+  - Dependency pinned
+- phase: impact
+  summary: Registry and repo takeover; downstream poisoning.
+  observables:
+  - Package publish by CI token
+  - New versions pushed
+detection:
+  sigma_rules:
+  - npm Install Script Spawning Shell
+  - Node Process Reading .npmrc
+  - Package Published from CI Runner
+  attack_techniques:
+  - T1195.002
+  - T1552.001
+  log_sources:
+  - CI logs
+  - npm audit
+  - registry audit log
+hardening:
+- Run npm ci --ignore-scripts
+- Scoped CI tokens
+- Egress allowlist
+mitigation:
+- Provenance attestations
+- Dependency pinning
+- Monitor publishes
+references:
+- https://docs.npmjs.com/cli/v10/using-npm/config#ignore-scripts
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,61 @@
+id: ac-0028-apache-druid-rce
+name: Apache Druid unauthenticated RCE via Kafka ingestion
+category: web-server
+tech_stack:
+- product: Apache Druid
+  vendor: Apache
+  versions: "0.15.0-0.22.0"
+cve_ids:
+- CVE-2021-25646
+- CVE-2023-25194
+prerequisites:
+- Druid console exposed without auth
+- JavaScript or Kafka ingestion enabled
+stages:
+- phase: recon
+  summary: Enumerate Druid console and /status endpoints.
+  observables:
+  - /status 200
+  - Druid console at :8888
+- phase: initial-access
+  summary: Unauthenticated ingestion spec with script transforms.
+  observables:
+  - POST to /druid/indexer/v1/sampler
+  - JS transform in spec
+- phase: execution
+  summary: Server-side JS executes commands.
+  observables:
+  - JSON parser child process
+  - Outbound connections
+- phase: impact
+  summary: Data platform and warehouse credential exposure.
+  observables:
+  - S3/GCS creds read
+  - Datasource tampering
+detection:
+  sigma_rules:
+  - Druid Console Unauthenticated Access
+  - Ingestion Spec with Script Transform
+  - Unexpected Process from Druid
+  attack_techniques:
+  - T1190
+  - T1059.007
+  log_sources:
+  - Druid access log
+  - Druid audit log
+  - EDR process events
+hardening:
+- Upgrade to 0.22.1+/24.0.0+
+- Enable authentication
+- Disable JS transforms
+mitigation:
+- Network allowlist for console
+- WAF on ingestion APIs
+- Egress filter
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2021-25646
+- https://nvd.nist.gov/vuln/detail/CVE-2023-25194
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

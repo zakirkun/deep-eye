@@ -1,0 +1,59 @@
+id: ac-0116-dependency-confusion
+name: Dependency confusion via internal package names
+category: supply-chain
+tech_stack:
+- product: npm registry
+  vendor: npm
+  versions: "Internal package names published publicly"
+cve_ids: []
+prerequisites:
+- Private package names resolvable publicly
+- Build resolves latest version
+- No scope pinning
+stages:
+- phase: recon
+  summary: Discover internal package names from public code and SBOMs.
+  observables:
+  - package.json references
+  - Error messages naming packages
+- phase: initial-access
+  summary: Publish higher-version package with same name publicly.
+  observables:
+  - New public package with matching name
+  - Recent publish date
+- phase: execution
+  summary: Build installs public package and runs install hooks.
+  observables:
+  - npm install in CI fetching public registry
+  - New postinstall execution
+- phase: impact
+  summary: CI secrets and tokens exfiltrated.
+  observables:
+  - Registry token use
+  - Outbound postinstall traffic
+detection:
+  sigma_rules:
+  - Package Published with Internal Name
+  - Install Script Executed in CI
+  - Dependency Resolved from Public Registry Only
+  attack_techniques:
+  - T1195.002
+  - T1072
+  log_sources:
+  - CI logs
+  - registry audit
+  - package manager logs
+hardening:
+- Scope internal packages under org scope
+- Registry proxy with allowlist
+- Pin versions and lockfiles
+mitigation:
+- Verify provenance and signatures
+- Restrict install scripts
+- Dependency review
+references:
+- https://docs.npmjs.com/cli/v10/using-npm/scope
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

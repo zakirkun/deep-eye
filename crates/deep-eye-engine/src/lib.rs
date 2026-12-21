@@ -2,6 +2,7 @@
 //! Legacy Python remains reference; this crate implements parity in Rust.
 
 pub mod ai;
+pub mod attack_chains;
 pub mod checks;
 pub mod compliance;
 pub mod config;

@@ -1,0 +1,58 @@
+id: ac-0059-s3-public-bucket
+name: Public S3 bucket data exposure and discovery
+category: cloud
+tech_stack:
+- product: Amazon S3
+  vendor: AWS
+  versions: "Any bucket with public ACL or policy"
+cve_ids: []
+prerequisites:
+- Bucket policy allowing public read
+- Predictable bucket naming
+stages:
+- phase: recon
+  summary: Enumerate bucket names via DNS, certificate and search engines.
+  observables:
+  - Bucket website endpoints resolve
+  - 403/200 bucket responses
+- phase: initial-access
+  summary: Unauthenticated ListBucket or GetObject succeeds.
+  observables:
+  - XML ListBucketResult
+  - Object downloads
+- phase: execution
+  summary: List and download objects exposed by the bucket policy.
+  observables:
+  - Anonymous ListObjects 200
+  - Bulk object downloads
+- phase: impact
+  summary: Sensitive data exposure and downstream credential reuse.
+  observables:
+  - Bulk download pattern
+  - Keys found in objects
+detection:
+  sigma_rules:
+  - S3 Bucket Public Access Enabled
+  - Bulk S3 Object Download
+  - S3 Policy Change to Public Principal
+  attack_techniques:
+  - T1530
+  - T1595.002
+  log_sources:
+  - CloudTrail S3 data events
+  - S3 server access log
+  - AWS Config
+hardening:
+- Block Public Access at account level
+- Enable bucket policies with explicit deny
+- Encryption and versioning
+mitigation:
+- Macie for sensitive data
+- GuardDuty S3 findings
+- Access Analyzer
+references:
+- https://docs.aws.amazon.com/AmazonS3/latest/userguide/access-control-block-public-access.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

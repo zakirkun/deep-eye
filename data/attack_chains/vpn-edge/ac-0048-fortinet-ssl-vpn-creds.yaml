@@ -1,0 +1,66 @@
+id: ac-0048-fortinet-ssl-vpn-creds
+name: Fortinet SSL-VPN credential disclosure and reuse
+category: vpn-edge
+tech_stack:
+- product: FortiGate SSL-VPN
+  vendor: Fortinet
+  versions: "6.0.x, 6.2.x, 6.4.0-6.4.3, 5.6.x"
+cve_ids:
+- CVE-2018-13379
+prerequisites:
+- SSL-VPN web portal exposed
+- Unpatched FortiOS build
+stages:
+- phase: recon
+  summary: Probe /remote/login and /remote/fgt_lang for portal presence.
+  observables:
+  - /remote/login 200
+  - FortiGate portal JS
+- phase: initial-access
+  summary: Path traversal discloses session file with cached credentials.
+  observables:
+  - /remote/fgt_lang?lang= with traversal
+  - 200 text/plain session dump
+- phase: execution
+  summary: Valid VPN credentials used to authenticate.
+  observables:
+  - Successful sslvpn login from new ASN
+  - Multiple user logins
+- phase: lateral-movement
+  summary: Internal network reached over VPN; RDP/SMB scanning.
+  observables:
+  - SMB auth attempts
+  - RDP logons from VPN pool
+- phase: impact
+  summary: Ransomware staging after edge compromise.
+  observables:
+  - Credential dumping tools
+  - Backup deletion
+detection:
+  sigma_rules:
+  - FortiGate SSL-VPN Path Traversal Attempt
+  - VPN Login from Unusual Geography
+  - Internal SMB Scan from VPN Pool
+  attack_techniques:
+  - T1190
+  - T1078
+  - T1021.001
+  log_sources:
+  - FortiGate event log
+  - VPN authentication log
+  - NetFlow
+hardening:
+- Upgrade FortiOS to fixed build
+- Force password reset for all VPN users
+- Enable MFA
+mitigation:
+- Restrict portal exposure
+- Geo/ASN allowlists
+- Session monitoring
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2018-13379
+- https://www.fortiguard.com/psirt/FG-IR-18-384
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

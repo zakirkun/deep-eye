@@ -1,0 +1,64 @@
+id: ac-0012-thinkphp-rce
+name: ThinkPHP 5.x unauthenticated method invocation RCE
+category: web-framework
+tech_stack:
+- product: ThinkPHP
+  vendor: ThinkPHP
+  versions: "5.0.x <5.0.23, 5.1.x <5.1.31"
+cve_ids:
+- CVE-2018-20062
+prerequisites:
+- ThinkPHP 5.x app with default routing
+- Public index.php
+stages:
+- phase: recon
+  summary: Detect ThinkPHP via error page and /index.php?s= routing.
+  observables:
+  - ThinkPHP exception page
+  - X-Powered-By PHP
+- phase: initial-access
+  summary: Controller/action and filter parameters reach call_user_func.
+  observables:
+  - "s=index/\think\app/invokefunction"
+  - filter[] parameter
+- phase: execution
+  summary: Arbitrary static method invoked, command executed.
+  observables:
+  - php-fpm child shell
+  - Outbound connection
+- phase: persistence
+  summary: Dropped PHP in public dir or cache.
+  observables:
+  - New .php in public
+  - Modified route config
+- phase: impact
+  summary: Full application compromise and data theft.
+  observables:
+  - DB credential read
+  - Bulk data export
+detection:
+  sigma_rules:
+  - ThinkPHP InvokeFunction Routing Abuse
+  - PHP Process Spawning Shell
+  - Web Directory PHP Write
+  attack_techniques:
+  - T1190
+  - T1059.004
+  log_sources:
+  - webserver access log
+  - PHP-FPM log
+  - Sysmon process creation
+hardening:
+- Upgrade to 5.0.23 / 5.1.31+
+- Disable debug mode
+- Restrict routing to defined controllers
+mitigation:
+- WAF rule on invokefunction
+- Read-only web root
+- Disable dangerous PHP functions
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2018-20062
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -4,7 +4,7 @@ description: Consume and produce offline threat intelligence (STIX 2.1, MISP, IO
 tags: [defensive, threat-intel, ioc, stix, misp]
 tools: [scope_check]
 modules: [defense_threat_intel, waf_fingerprint, defense_mappings]
-knowledge: [docs/DEFENSE_MODULES.md, docs/research/raw/07-security-topics.md]
+knowledge: [docs/DEFENSE_MODULES.md, docs/ATTACK_CHAINS.md, attack_chains:spring-framework, attack_chains:fortigate-ssl-vpn]
 context: [offline]
 mcp: [deep-eye-mcp]
 metadata:

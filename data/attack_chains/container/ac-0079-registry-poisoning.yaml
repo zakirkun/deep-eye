@@ -1,0 +1,64 @@
+id: ac-0079-registry-poisoning
+name: Container registry poisoning and image tampering
+category: container
+tech_stack:
+- product: Container registry
+  vendor: Various
+  versions: "Registries with anonymous push or weak auth"
+cve_ids: []
+prerequisites:
+- Anonymous push enabled
+- Image tags mutable
+- No signature verification
+stages:
+- phase: recon
+  summary: Enumerate registry catalog and tags.
+  observables:
+  - /v2/_catalog 200
+  - Tag listing
+- phase: initial-access
+  summary: Stolen CI token pushes modified image.
+  observables:
+  - New manifest digest
+  - Push from unusual IP
+- phase: execution
+  summary: Workload pulls tampered image.
+  observables:
+  - Image digest change
+  - Unexpected entrypoint
+- phase: persistence
+  summary: Backdoored image retained as latest.
+  observables:
+  - Latest tag overwritten
+  - Image retained indefinitely
+- phase: impact
+  summary: Cluster compromise across environments.
+  observables:
+  - Crypto-mining
+  - Secret exfiltration
+detection:
+  sigma_rules:
+  - Registry Anonymous Push
+  - Image Tag Digest Changed
+  - Workload Pulled Unsigned Image
+  attack_techniques:
+  - T1195.002
+  - T1610
+  log_sources:
+  - Registry audit log
+  - Kubernetes audit log
+  - CI logs
+hardening:
+- Require auth and scoped tokens
+- Immutable tags by digest
+- Image signing (cosign)
+mitigation:
+- Admission verify signatures
+- Scan images
+- Restrict registry egress
+references:
+- https://docs.docker.com/registry/deploying/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

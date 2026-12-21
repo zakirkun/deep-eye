@@ -1,0 +1,66 @@
+id: ac-0049-fortinet-heap-overflow
+name: FortiGate SSL-VPN heap overflow pre-auth RCE
+category: vpn-edge
+tech_stack:
+- product: FortiGate SSL-VPN
+  vendor: Fortinet
+  versions: "7.2.0-7.2.2, 7.0.0-7.0.8, 6.4.x, 6.2.x, 6.0.x"
+cve_ids:
+- CVE-2022-42475
+prerequisites:
+- Exposed SSL-VPN service
+- Unpatched FortiOS
+stages:
+- phase: recon
+  summary: Fingerprint FortiOS version and VPN portal.
+  observables:
+  - Portal build string
+  - TLS certificate CN
+- phase: initial-access
+  summary: Crafted request triggers heap overflow in sslvpnd.
+  observables:
+  - sslvd crash/restart
+  - Large malformed requests
+- phase: execution
+  summary: Code execution in sslvpnd context.
+  observables:
+  - New process from sslvpnd
+  - Unexpected config changes
+- phase: persistence
+  summary: Super admin account and local user added.
+  observables:
+  - New admin in config
+  - Config backup diff
+- phase: impact
+  summary: Edge device used for staging and lateral movement.
+  observables:
+  - VPN user monitoring enabled
+  - Traffic redirection
+detection:
+  sigma_rules:
+  - FortiGate sslvpnd Crash Restart
+  - New FortiGate Super Admin
+  - Unexpected FortiOS Config Change
+  attack_techniques:
+  - T1190
+  - T1059.006
+  - T1136.001
+  log_sources:
+  - FortiGate crash log
+  - FortiGate event log
+  - syslog forwarded to SIEM
+hardening:
+- Patch to fixed FortiOS
+- Enable MFA
+- Monitor admin account creation
+mitigation:
+- Geo-block portal
+- IPS signatures
+- Config integrity monitoring
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2022-42475
+- https://www.fortiguard.com/psirt/FG-IR-22-398
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,58 @@
+id: ac-0038-artifactory-anonymous
+name: JFrog Artifactory anonymous access and token abuse
+category: ci-cd
+tech_stack:
+- product: JFrog Artifactory
+  vendor: JFrog
+  versions: "7.x with anonymous access enabled"
+cve_ids: []
+prerequisites:
+- Anonymous read/write enabled
+- API key or token in public artifacts
+stages:
+- phase: recon
+  summary: Enumerate /artifactory/api/system/ping and repo listings.
+  observables:
+  - /api/repositories 200
+  - Anonymous browse listing
+- phase: initial-access
+  summary: Downloaded artifact contains embedded tokens or keys.
+  observables:
+  - config files in JARs
+  - CI token strings in artifacts
+- phase: execution
+  summary: Deploy malicious artifact version to trusted repo.
+  observables:
+  - PUT to libs-release-local
+  - Checksum drift
+- phase: impact
+  summary: Supply-chain compromise of downstream consumers.
+  observables:
+  - Build pulls tampered dependency
+  - Signature mismatch alerts
+detection:
+  sigma_rules:
+  - Artifactory Anonymous Repository Listing
+  - Artifact Deployed with Unexpected Publisher
+  - Secret Found in Artifact
+  attack_techniques:
+  - T1195.002
+  - T1552.001
+  log_sources:
+  - Artifactory access log
+  - Artifactory audit log
+  - CI build logs
+hardening:
+- Disable anonymous access
+- Patch Artifactory
+- Enforce token scopes
+mitigation:
+- Content trust and signing
+- Secret scanning
+- Repository permissions review
+references:
+- https://jfrog.com/help/r/jfrog-security-advisories
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

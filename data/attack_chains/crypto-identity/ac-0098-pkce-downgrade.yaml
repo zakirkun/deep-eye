@@ -1,0 +1,58 @@
+id: ac-0098-pkce-downgrade
+name: PKCE downgrade on public OAuth clients
+category: crypto-identity
+tech_stack:
+- product: OAuth 2.0 public clients
+  vendor: Various
+  versions: "PKCE optional per client"
+cve_ids: []
+prerequisites:
+- Public client allows flow without code_challenge
+- Code interception possible
+stages:
+- phase: recon
+  summary: Inspect authorize request for code_challenge.
+  observables:
+  - Missing code_challenge
+  - Mobile app traffic
+- phase: initial-access
+  summary: Intercepted code redeemed without verifier.
+  observables:
+  - Token exchange without verifier
+  - New device session
+- phase: execution
+  summary: Session hijacked in victim context.
+  observables:
+  - Concurrent sessions
+  - Unusual device fingerprint
+- phase: impact
+  summary: Account takeover of mobile users.
+  observables:
+  - Data access in victim account
+  - MFA bypass
+detection:
+  sigma_rules:
+  - OAuth Authorization Without PKCE
+  - Authorization Code Redeemed Without Verifier
+  - Concurrent Mobile Sessions
+  attack_techniques:
+  - T1550.001
+  - T1539
+  log_sources:
+  - IdP logs
+  - mobile backend logs
+  - WAF logs
+hardening:
+- Enforce PKCE for all clients
+- Reject plain method
+- Bind tokens to client
+mitigation:
+- App attestation
+- Refresh token rotation
+- Device binding
+references:
+- https://datatracker.ietf.org/doc/html/rfc7636
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

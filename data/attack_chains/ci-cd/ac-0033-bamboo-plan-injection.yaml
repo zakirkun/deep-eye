@@ -1,0 +1,58 @@
+id: ac-0033-bamboo-plan-injection
+name: Bamboo plan injection and credential access
+category: ci-cd
+tech_stack:
+- product: Atlassian Bamboo
+  vendor: Atlassian
+  versions: "7.2.x-9.x"
+cve_ids: []
+prerequisites:
+- Bamboo with public build plans
+- Shared credentials in plan config
+stages:
+- phase: recon
+  summary: Enumerate Bamboo UI and REST build endpoints.
+  observables:
+  - /rest/api/latest/plan 200
+  - Bamboo version in footer
+- phase: initial-access
+  summary: Plan or deployment project altered to run commands.
+  observables:
+  - New task in plan config
+  - Unexpected build trigger
+- phase: execution
+  summary: Agent runs shell task inheriting deployment secrets.
+  observables:
+  - Agent child process
+  - Secret usage in logs
+- phase: impact
+  summary: Deployment credential and artifact compromise.
+  observables:
+  - Artifact tampering
+  - Prod deployment by attacker
+detection:
+  sigma_rules:
+  - Bamboo Build Plan Modification
+  - Unexpected Deployment Task Execution
+  attack_techniques:
+  - T1078
+  - T1059.004
+  - T1195.002
+  log_sources:
+  - Bamboo audit log
+  - Bamboo build logs
+  - cloud audit logs
+hardening:
+- Patch Bamboo
+- Restrict plan edit permissions
+- Separate deployment credentials
+mitigation:
+- Approval gates
+- Least-privilege agents
+- Secret scanning in logs
+references:
+- https://confluence.atlassian.com/security/security-advisories-1106116817.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,68 @@
+id: ac-0088-couchdb-admin-party
+name: CouchDB admin party and query server abuse
+category: database
+tech_stack:
+- product: Apache CouchDB
+  vendor: Apache
+  versions: "<2.1.0 / <1.7.0"
+cve_ids:
+- CVE-2017-12635
+- CVE-2017-12636
+prerequisites:
+- CouchDB 5984 reachable
+- No admin credentials (admin party)
+- Query server config writable
+stages:
+- phase: recon
+  summary: Query /_all_dbs and /_membership.
+  observables:
+  - 200 database list
+  - Admin party response
+- phase: initial-access
+  summary: Duplicate-key trick creates admin user.
+  observables:
+  - PUT _users document
+  - New admin session
+- phase: execution
+  summary: Query server command changed to execute OS command.
+  observables:
+  - _config/query_server change
+  - New child process
+- phase: persistence
+  summary: Admin user retained; replication task added.
+  observables:
+  - _replicator documents
+  - New admin in _users
+- phase: impact
+  summary: Database theft and host compromise.
+  observables:
+  - Bulk doc export
+  - Replication to external host
+detection:
+  sigma_rules:
+  - CouchDB Admin Party Access
+  - CouchDB Query Server Configuration Change
+  - New CouchDB Admin User
+  attack_techniques:
+  - T1190
+  - T1098
+  log_sources:
+  - CouchDB log
+  - reverse proxy log
+  - EDR process events
+hardening:
+- Require admin credentials
+- Upgrade CouchDB
+- Bind to internal interface
+mitigation:
+- Reverse proxy auth
+- Config integrity monitoring
+- Network allowlist
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2017-12635
+- https://nvd.nist.gov/vuln/detail/CVE-2017-12636
+- https://docs.couchdb.org/en/stable/intro/security.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

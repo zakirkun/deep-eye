@@ -1,0 +1,67 @@
+id: ac-0055-cisco-asa-anyconnect
+name: Cisco ASA AnyConnect pre-auth memory corruption
+category: vpn-edge
+tech_stack:
+- product: Cisco ASA
+  vendor: Cisco
+  versions: "9.4, 9.5, 9.6, 9.7, 9.8, 9.9 before fixes"
+cve_ids:
+- CVE-2018-0101
+- CVE-2020-3187
+prerequisites:
+- ASA with WebVPN/AnyConnect enabled
+- Unpatched firmware
+stages:
+- phase: recon
+  summary: Probe /+CSCOE+/logon.html and version headers.
+  observables:
+  - ASA portal page
+  - Cisco ASDM hints
+- phase: initial-access
+  summary: Crafted XML/HTTP request triggers memory corruption or traversal.
+  observables:
+  - Malformed requests to /+CSCOE+/
+  - Device restart or high CPU
+- phase: execution
+  summary: Code execution or config read on ASA.
+  observables:
+  - Config export
+  - New local user
+- phase: persistence
+  summary: Local user and tunnel group added.
+  observables:
+  - Running-config diff
+  - New ASDM access
+- phase: impact
+  summary: Site-to-site and remote access tunnel compromise.
+  observables:
+  - Tunnel traffic capture
+  - Routing changes
+detection:
+  sigma_rules:
+  - Cisco ASA Pre-Auth Exploit Attempt
+  - ASA Device Restart Anomaly
+  - Running Config Modification
+  attack_techniques:
+  - T1190
+  - T1136.001
+  log_sources:
+  - ASA syslog
+  - network flow logs
+  - config change log
+hardening:
+- Patch per Cisco advisory
+- Disable WebVPN where unused
+- Enable AAA logging
+mitigation:
+- Management interface restrictions
+- Config archiving
+- IDS signatures
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2018-0101
+- https://nvd.nist.gov/vuln/detail/CVE-2020-3187
+- https://sec.cloudapps.cisco.com/security/center/content/CiscoSecurityAdvisory/cisco-sa-20180129-asa1
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,65 @@
+id: ac-0121-ci-token-theft
+name: CI token theft enabling pipeline takeover
+category: supply-chain
+tech_stack:
+- product: CI platform tokens
+  vendor: Various
+  versions: "Long-lived PATs in CI variables"
+cve_ids: []
+prerequisites:
+- Static tokens stored in CI env
+- Logs not masked
+- Over-broad token scopes
+stages:
+- phase: recon
+  summary: Inspect pipeline configs and logs for token patterns.
+  observables:
+  - Secrets in job output
+  - Repo config exposure
+- phase: initial-access
+  summary: Token recovered from logs or artifact.
+  observables:
+  - API calls with PAT from new IP
+  - Token used outside CI
+- phase: execution
+  summary: Attacker pushes code or publishes artifact.
+  observables:
+  - Commit by token identity
+  - New release published
+- phase: persistence
+  summary: New deploy key or webhook added.
+  observables:
+  - Deploy key created
+  - Webhook to external URL
+- phase: impact
+  summary: Downstream consumers receive malicious release.
+  observables:
+  - Package downloads spike
+  - Signature mismatch reports
+detection:
+  sigma_rules:
+  - CI Token Used from Outside Runner Network
+  - Release Published by Automation Identity
+  - New Repository Webhook
+  attack_techniques:
+  - T1552.001
+  - T1078.004
+  - T1195.002
+  log_sources:
+  - CI audit log
+  - SCM audit log
+  - cloud audit logs
+hardening:
+- Short-lived OIDC tokens
+- Scope and rotate PATs
+- Mask all secrets
+mitigation:
+- Egress control for runners
+- Signed commits
+- Release approval
+references:
+- https://docs.github.com/en/actions/security-guides/automatic-token-authentication
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

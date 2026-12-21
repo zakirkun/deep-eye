@@ -1,0 +1,64 @@
+id: ac-0062-gcp-metadata-ssrf
+name: GCP metadata server SSRF to service account token
+category: cloud
+tech_stack:
+- product: GCE Metadata Server
+  vendor: Google Cloud
+  versions: "metadata.google.internal reachable"
+cve_ids: []
+prerequisites:
+- SSRF with header control
+- Default service account attached
+- Broad IAM roles
+stages:
+- phase: recon
+  summary: Find server-side fetch endpoints.
+  observables:
+  - URL parameters fetching remote content
+  - Error text revealing fetcher
+- phase: initial-access
+  summary: Request token endpoint with Metadata-Flavor header.
+  observables:
+  - metadata.google.internal requests
+  - Token in response
+- phase: execution
+  summary: Token used against GCP APIs.
+  observables:
+  - storage.objects.list calls
+  - New principal activity
+- phase: privilege-escalation
+  summary: Service account impersonation or key creation.
+  observables:
+  - iam.serviceAccountKeys.create
+  - SetIamPolicy calls
+- phase: impact
+  summary: Project data access and persistence.
+  observables:
+  - Bucket enumeration
+  - BigQuery exports
+detection:
+  sigma_rules:
+  - GCP Metadata Server Token Request
+  - Service Account Key Created
+  - Storage Enumeration from External IP
+  attack_techniques:
+  - T1552.005
+  - T1098.001
+  log_sources:
+  - VPC flow logs
+  - Cloud Audit Logs
+  - Cloud Armor logs
+hardening:
+- Disable legacy metadata endpoints
+- Use Workload Identity
+- Restrict service account scopes
+mitigation:
+- Egress deny to metadata from app containers
+- Org policy on SA keys
+- SIEM alerts on key creation
+references:
+- https://cloud.google.com/compute/docs/metadata/overview
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

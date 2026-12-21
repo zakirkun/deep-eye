@@ -1,0 +1,65 @@
+id: ac-0008-joomla-object-injection
+name: Joomla session object injection to RCE
+category: web-framework
+tech_stack:
+- product: Joomla
+  vendor: Open Source Matters
+  versions: "1.5.0-3.4.5"
+cve_ids:
+- CVE-2015-8562
+prerequisites:
+- PHP with GPC on (legacy)
+- Joomla session handling reachable
+stages:
+- phase: recon
+  summary: Fingerprint Joomla via /administrator, /language/en-GB/en-GB.xml.
+  observables:
+  - Joomla! meta generator
+  - /administrator 200
+- phase: initial-access
+  summary: Malicious User-Agent stored in session data, then deserialized.
+  observables:
+  - Crafted UA with serialized object
+  - Sessions stored in DB
+- phase: execution
+  summary: Deserialization gadget reaches call_user_func with attacker data.
+  observables:
+  - php child process
+  - Outbound HTTP from web user
+- phase: persistence
+  summary: Template or extension backdoor.
+  observables:
+  - Modified template php
+  - New extension directory
+- phase: impact
+  summary: Site takeover; credential harvest from config.
+  observables:
+  - configuration.php read
+  - Admin account created
+detection:
+  sigma_rules:
+  - Joomla User-Agent Deserialization Attempt
+  - Joomla Template File Modification
+  - Suspicious PHP Child Process
+  attack_techniques:
+  - T1190
+  - T1505.003
+  log_sources:
+  - webserver access log
+  - Joomla error log
+  - file integrity events
+hardening:
+- Upgrade to 3.4.6+
+- Enable GPC or upgrade PHP 7
+- Harden session store permissions
+mitigation:
+- WAF serialized object signatures
+- Read-only template dir
+- Monitor administrator logins
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2015-8562
+- https://developer.joomla.org/security-centre/630-20151214-core-remote-code-execution-vulnerability.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

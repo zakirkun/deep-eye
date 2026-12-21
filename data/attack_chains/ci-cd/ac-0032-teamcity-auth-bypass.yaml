@@ -1,0 +1,66 @@
+id: ac-0032-teamcity-auth-bypass
+name: TeamCity authentication bypass to RCE
+category: ci-cd
+tech_stack:
+- product: TeamCity
+  vendor: JetBrains
+  versions: "2023.05.3 and earlier"
+cve_ids:
+- CVE-2023-42793
+prerequisites:
+- TeamCity server internet-facing
+- Unpatched 2023.05.x
+stages:
+- phase: recon
+  summary: Identify TeamCity endpoints and build number.
+  observables:
+  - /app/rest/server 200
+  - TeamCity login page
+- phase: initial-access
+  summary: Auth bypass issues admin token via REST.
+  observables:
+  - POST /app/rest/users/id:1/tokens
+  - Unexpected 200 on admin API
+- phase: execution
+  summary: Build step runs arbitrary command on agent.
+  observables:
+  - New build configuration
+  - Agent child process
+- phase: persistence
+  summary: New admin user and token.
+  observables:
+  - User creation audit
+  - Token listed
+- phase: impact
+  summary: Release pipeline and signing key compromise.
+  observables:
+  - Artifact signing abuse
+  - Deployment credentials
+detection:
+  sigma_rules:
+  - TeamCity Admin Token Creation Anomaly
+  - Unauthenticated REST Admin Access
+  - New Build Step with Shell Command
+  attack_techniques:
+  - T1190
+  - T1059.004
+  - T1098
+  log_sources:
+  - TeamCity audit log
+  - TeamCity server log
+  - EDR process events
+hardening:
+- Upgrade to 2023.05.4+
+- Restrict server exposure
+- Rotate tokens
+mitigation:
+- WAF rules on REST auth
+- Reverse proxy auth
+- Monitor admin API
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2023-42793
+- https://www.jetbrains.com/privacy-security/issues-fixed/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

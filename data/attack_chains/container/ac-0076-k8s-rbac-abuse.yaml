@@ -1,0 +1,65 @@
+id: ac-0076-k8s-rbac-abuse
+name: Kubernetes RBAC over-permission abuse
+category: container
+tech_stack:
+- product: Kubernetes RBAC
+  vendor: CNCF
+  versions: "ClusterRoleBindings with wildcards"
+cve_ids: []
+prerequisites:
+- Wildcard verbs/resources in role
+- Default service accounts with tokens
+- No audit monitoring
+stages:
+- phase: recon
+  summary: Enumerate roles and bindings from compromised pod.
+  observables:
+  - kubectl auth can-i --list
+  - Token mounted at /var/run/secrets
+- phase: initial-access
+  summary: Service account token used for API access.
+  observables:
+  - API requests from pod IP
+  - New subject in audit
+- phase: privilege-escalation
+  summary: create pods or bind escalates to cluster-admin.
+  observables:
+  - New RoleBinding
+  - Pod with privileged spec
+- phase: execution
+  summary: Secrets and configmaps harvested.
+  observables:
+  - Secret GET events
+  - ConfigMap reads
+- phase: impact
+  summary: Cross-namespace data and cloud role abuse.
+  observables:
+  - Node IAM access
+  - Registry push
+detection:
+  sigma_rules:
+  - Wildcard RBAC Role Created
+  - Service Account Token Used Externally
+  - ClusterRoleBinding to cluster-admin
+  attack_techniques:
+  - T1098
+  - T1078.004
+  - T1613
+  log_sources:
+  - Kubernetes audit log
+  - Falco
+  - cloud audit logs
+hardening:
+- Least-privilege RBAC
+- Disable automountServiceAccountToken
+- Audit logging
+mitigation:
+- Policy as code review
+- OIDC for humans
+- Namespace isolation
+references:
+- https://kubernetes.io/docs/reference/access-authn-authz/rbac/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

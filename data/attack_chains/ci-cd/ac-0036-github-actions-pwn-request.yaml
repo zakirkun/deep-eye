@@ -1,0 +1,64 @@
+id: ac-0036-github-actions-pwn-request
+name: GitHub Actions pwn-request pull_request_target abuse
+category: ci-cd
+tech_stack:
+- product: GitHub Actions
+  vendor: GitHub
+  versions: "workflows using pull_request_target"
+cve_ids: []
+prerequisites:
+- Workflow uses pull_request_target with checkout of PR head
+- Secrets available to workflow
+stages:
+- phase: recon
+  summary: Read workflow YAML in target repository.
+  observables:
+  - pull_request_target trigger
+  - Repository secrets referenced
+- phase: initial-access
+  summary: Fork PR modifies checked-out code executed with secrets.
+  observables:
+  - Fork PR touching scripts
+  - Workflow run on fork ref
+- phase: execution
+  summary: Malicious script runs in runner with token.
+  observables:
+  - Runner env dump
+  - New workflow dispatch
+- phase: persistence
+  summary: Workflow file modified on default branch via token.
+  observables:
+  - Commit by github-actions bot
+  - New workflow added
+- phase: impact
+  summary: Repository and release token theft; supply-chain insertion.
+  observables:
+  - Release publishing
+  - Package publish
+detection:
+  sigma_rules:
+  - pull_request_target Workflow Checkout of PR Head
+  - GitHub Token Used from Fork Workflow
+  - Workflow File Modification by Bot
+  attack_techniques:
+  - T1195.002
+  - T1078.004
+  - T1552.001
+  log_sources:
+  - GitHub audit log
+  - Actions workflow run log
+  - package registry audit
+hardening:
+- Use pull_request and require approval
+- Pin actions by SHA
+- Least-privilege GITHUB_TOKEN
+mitigation:
+- Environment protection rules
+- OIDC short-lived creds
+- Branch protection
+references:
+- https://docs.github.com/en/actions/security-guides/security-hardening-for-github-actions
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

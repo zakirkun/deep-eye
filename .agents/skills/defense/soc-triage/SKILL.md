@@ -4,7 +4,7 @@ description: Triage security alerts defensively - classify, enrich, decide, docu
 tags: [defensive, soc, triage, blue-team]
 tools: [scope_check, http_get]
 modules: [cors_csp, compliance_mapping, secret_scanning, waf_fingerprint, defense_mappings]
-knowledge: [docs/DEFENSE_MODULES.md, docs/MODULES.md]
+knowledge: [docs/DEFENSE_MODULES.md, docs/MODULES.md, docs/ATTACK_CHAINS.md, attack_chains:confluence-server]
 context: [offline, http]
 mcp: [deep-eye-mcp]
 metadata:

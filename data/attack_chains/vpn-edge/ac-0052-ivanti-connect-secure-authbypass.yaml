@@ -1,0 +1,68 @@
+id: ac-0052-ivanti-connect-secure-authbypass
+name: Ivanti Connect Secure auth bypass plus command injection
+category: vpn-edge
+tech_stack:
+- product: Ivanti Connect Secure
+  vendor: Ivanti
+  versions: "9.x, 22.x before 22.7R2.4"
+cve_ids:
+- CVE-2023-46805
+- CVE-2024-21887
+prerequisites:
+- Ivanti ICS/Pulse gateway internet-facing
+- Web management portal enabled
+stages:
+- phase: recon
+  summary: Probe /api/v1/totp/user-backup-code and /dana-na paths.
+  observables:
+  - 200 on protected API
+  - Ivanti portal assets
+- phase: initial-access
+  summary: Path-based auth bypass reaches command injection endpoint.
+  observables:
+  - Requests to /api/v1/ with traversal
+  - Unusual 200s from API
+- phase: execution
+  summary: Commands run as root on appliance.
+  observables:
+  - Appliance shell activity
+  - New files in /tmp
+- phase: persistence
+  summary: Implant and patched-update tampering on appliance.
+  observables:
+  - Integrity check failures
+  - Modified boot scripts
+- phase: impact
+  summary: Credential and session theft across enterprise.
+  observables:
+  - Session DB dumps
+  - Lateral VPN use
+detection:
+  sigma_rules:
+  - Ivanti ICS Auth Bypass Request Pattern
+  - Appliance Root Command Execution
+  - Integrity Checker Failure
+  attack_techniques:
+  - T1190
+  - T1068
+  - T1505.003
+  log_sources:
+  - Ivanti appliance log
+  - VPN auth log
+  - integrity checker output
+hardening:
+- Apply Ivanti mitigations and updates
+- Factory reset compromised appliances
+- Rotate all credentials
+mitigation:
+- Take appliance offline during remediation
+- Monitor integrity checks
+- Egress inspection
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2023-46805
+- https://nvd.nist.gov/vuln/detail/CVE-2024-21887
+- https://forums.ivanti.com/s/article/CVE-2023-46805-Authentication-Bypass-CVE-2024-21887-Command-Injection
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

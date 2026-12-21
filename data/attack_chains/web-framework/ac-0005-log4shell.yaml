@@ -1,0 +1,70 @@
+id: ac-0005-log4shell
+name: Log4Shell JNDI lookup in logged attacker input
+category: web-framework
+tech_stack:
+- product: Apache Log4j
+  vendor: Apache
+  versions: "2.0-beta9-2.14.1"
+cve_ids:
+- CVE-2021-44228
+- CVE-2021-45046
+prerequisites:
+- Log4j2 JNDI lookups enabled
+- Attacker-controlled string reaches a log statement
+stages:
+- phase: recon
+  summary: Probe headers, User-Agent and form fields for lookup evaluation.
+  observables:
+  - DNS callbacks from ${jndi:...} strings
+  - Delayed responses on crafted headers
+- phase: initial-access
+  summary: JNDI reference in a logged field triggers remote class loading.
+  observables:
+  - ldap:// or rmi:// strings in headers
+  - DNS lookups to attacker domain
+- phase: execution
+  summary: Deserialized remote class runs in the JVM.
+  observables:
+  - java loading classes over LDAP
+  - JNDI in debug logs
+- phase: lateral-movement
+  summary: Harvested env vars and tokens reused against internal services.
+  observables:
+  - AWS_/KUBERNETES_ env access
+  - New auth from app host
+- phase: impact
+  summary: Mass exploitation, ransomware entry vector.
+  observables:
+  - Ransomware precursor tooling
+  - Mass scanning of JNDI strings
+detection:
+  sigma_rules:
+  - Log4j JNDI Lookup String in HTTP Header
+  - JNDI Remote Class Loading
+  - DNS Query for JNDI Callback Domain
+  attack_techniques:
+  - T1190
+  - T1059.007
+  - T1105
+  - T1041
+  log_sources:
+  - webserver access log
+  - JVM application log
+  - DNS query log
+  - EDR network events
+hardening:
+- Upgrade to 2.17.1+ (2.12.4 for Java 7)
+- Remove JndiLookup class
+- Set log4j2.formatMsgNoLookups=true
+mitigation:
+- WAF rules on ${jndi
+- Egress deny LDAP/RMI
+- Central log sanitisation
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2021-44228
+- https://nvd.nist.gov/vuln/detail/CVE-2021-45046
+- https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,63 @@
+id: ac-0020-apache-2-4-49-traversal
+name: Apache HTTP Server 2.4.49 path traversal to RCE
+category: web-server
+tech_stack:
+- product: Apache HTTP Server
+  vendor: Apache
+  versions: "2.4.49, 2.4.50"
+cve_ids:
+- CVE-2021-41773
+- CVE-2021-42013
+prerequisites:
+- 2.4.49/2.4.50 with mod_cgi or mod_cgid enabled
+- Alias directive mapped to filesystem root
+stages:
+- phase: recon
+  summary: Fingerprint Apache version from Server header and error pages.
+  observables:
+  - 'Server: Apache/2.4.49'
+  - 403 on traversal probe
+- phase: initial-access
+  summary: Encoded traversal escapes Alias root to reach /bin/sh.
+  observables:
+  - '%2e%2e/ sequences in path'
+  - 400/500 on normalized paths
+- phase: execution
+  summary: CGI path executed for command execution.
+  observables:
+  - /cgi-bin/ requests
+  - httpd child process sh
+- phase: impact
+  summary: Web root and host file disclosure; code execution.
+  observables:
+  - /etc/passwd fetch
+  - Webshell write
+detection:
+  sigma_rules:
+  - Apache Path Traversal Encoding Pattern
+  - httpd Child Process Running Shell
+  - Sensitive File Access via Web
+  attack_techniques:
+  - T1190
+  - T1083
+  - T1059.004
+  log_sources:
+  - Apache access log
+  - Apache error log
+  - auditd execve
+hardening:
+- Upgrade to 2.4.51+
+- Disable mod_cgi where unused
+- Require all denied on aliases
+mitigation:
+- WAF traversal normalization
+- Patch via package manager
+- Least-privilege httpd user
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2021-41773
+- https://nvd.nist.gov/vuln/detail/CVE-2021-42013
+- https://httpd.apache.org/security/vulnerabilities_24.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

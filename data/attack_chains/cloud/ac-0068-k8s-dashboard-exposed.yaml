@@ -1,0 +1,65 @@
+id: ac-0068-k8s-dashboard-exposed
+name: Exposed Kubernetes dashboard with anonymous admin
+category: cloud
+tech_stack:
+- product: Kubernetes Dashboard
+  vendor: Kubernetes
+  versions: "<2.0 with --enable-skip-login"
+cve_ids: []
+prerequisites:
+- Dashboard exposed via LoadBalancer
+- skip-login enabled
+- Default service account token
+stages:
+- phase: recon
+  summary: Scan for dashboard UI on common ports and paths.
+  observables:
+  - /#!/login dashboard page
+  - kubernetes-dashboard namespace
+- phase: initial-access
+  summary: Anonymous access to dashboard yields cluster resources.
+  observables:
+  - No-auth dashboard session
+  - Namespace listing
+- phase: execution
+  summary: Deploy pod with cluster-admin service account.
+  observables:
+  - New deployment
+  - Secret enumeration
+- phase: privilege-escalation
+  summary: ClusterRoleBinding creation to admin.
+  observables:
+  - New binding
+  - Token used from outside
+- phase: impact
+  summary: Cluster takeover and cloud credential access.
+  observables:
+  - Secret reads
+  - Node metadata access
+detection:
+  sigma_rules:
+  - Kubernetes Dashboard Anonymous Access
+  - Pod Created via Dashboard
+  - ClusterRoleBinding Created
+  attack_techniques:
+  - T1133
+  - T1610
+  - T1098
+  log_sources:
+  - Kubernetes audit log
+  - Ingress logs
+  - cloud audit logs
+hardening:
+- Remove anonymous access
+- Keep dashboard internal
+- RBAC least privilege
+mitigation:
+- Network policy
+- OIDC auth
+- Admission control
+references:
+- https://kubernetes.io/docs/tasks/access-application-cluster/web-ui-dashboard/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,64 @@
+id: ac-0072-docker-socket-exposure
+name: Exposed Docker socket to host takeover
+category: container
+tech_stack:
+- product: Docker Engine
+  vendor: Docker
+  versions: "Any daemon socket exposed to container or TCP"
+cve_ids: []
+prerequisites:
+- Container mounts /var/run/docker.sock
+- Or TCP 2375 exposed
+- No auth plugin
+stages:
+- phase: recon
+  summary: Check for docker.sock mount and daemon exposure.
+  observables:
+  - /var/run/docker.sock present
+  - :2375 /version 200
+- phase: initial-access
+  summary: Attacker creates privileged container mounting host root.
+  observables:
+  - docker run with host bind
+  - New container creation
+- phase: execution
+  summary: Host filesystem and namespaces accessed.
+  observables:
+  - Reads of /etc/shadow
+  - Host process spawning
+- phase: persistence
+  summary: Container with restart policy pinned on host.
+  observables:
+  - New container with restart=always
+  - Image pulled from registry
+- phase: impact
+  summary: Host and cluster compromise.
+  observables:
+  - Credential files read
+  - Node kubelet config access
+detection:
+  sigma_rules:
+  - Docker Socket Mounted in Container
+  - Privileged Container Created
+  - Docker Daemon Access from Network
+  attack_techniques:
+  - T1610
+  - T1611
+  log_sources:
+  - Docker daemon log
+  - auditd execve
+  - Kubernetes audit log
+hardening:
+- Never mount docker.sock
+- Use rootless or scoped builders
+- Enable TLS and auth on daemon
+mitigation:
+- Seccomp and AppArmor
+- Read-only socket policies
+- Pod security admission
+references:
+- https://docs.docker.com/engine/security/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

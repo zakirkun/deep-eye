@@ -1,0 +1,65 @@
+id: ac-0126-prompt-injection-tool-call
+name: Indirect prompt injection to unauthorized tool call
+category: ai-llm
+tech_stack:
+- product: LLM agent with tools
+  vendor: Various
+  versions: "Tool-calling agent reading untrusted content"
+cve_ids: []
+prerequisites:
+- Agent ingests untrusted web or email content
+- Tools with write or network capability
+- No human approval step
+stages:
+- phase: recon
+  summary: Identify agent inputs and tool inventory.
+  observables:
+  - Tool definitions exposed
+  - Retrieved documents in prompt
+- phase: initial-access
+  summary: Injected instructions embedded in retrieved content.
+  observables:
+  - Instruction-like text in documents
+  - Unexpected tool invocation
+- phase: execution
+  summary: Tool invoked outside its intended purpose.
+  observables:
+  - API call not matching user request
+  - Data posted to external URL
+- phase: persistence
+  summary: Agent memory or files retain injected instructions.
+  observables:
+  - Memory entries with directives
+  - Repeated malicious actions
+- phase: impact
+  summary: Data exfiltration or destructive action via legitimate tool.
+  observables:
+  - Bulk mail send
+  - Record deletion
+detection:
+  sigma_rules:
+  - Agent Tool Invocation Outside Requested Scope
+  - LLM Agent Outbound POST to Unrecognized Domain
+  - Prompt Injection Pattern in Retrieved Content
+  attack_techniques:
+  - T1659
+  - T1204
+  - T1567.002
+  log_sources:
+  - agent audit log
+  - LLM gateway logs
+  - tool audit log
+hardening:
+- Constrain tool allowlists per task
+- Require confirmation for write tools
+- Sanitize retrieved content
+mitigation:
+- Egress allowlist for tools
+- Provenance checks on retrieved data
+- Deterministic policy layer
+references:
+- https://owasp.org/www-project-top-10-for-large-language-model-applications/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -229,6 +229,18 @@ enum VulndbAction {
     Correlate { name: String, version: String },
     /// Export vuln references for a CVE id
     Links { cve_id: String },
+    /// Query the offline attack-chain knowledge base (JSON)
+    Chains {
+        /// Match a technology product/vendor (case-insensitive substring)
+        #[arg(long)]
+        tech: Option<String>,
+        /// Match a CVE id
+        #[arg(long)]
+        cve: Option<String>,
+        /// Match a chain category (e.g. web-framework, cloud)
+        #[arg(long)]
+        category: Option<String>,
+    },
 }
 
 #[derive(clap::Args, Debug)]
@@ -1195,6 +1207,26 @@ fn cmd_vulndb(args: VulndbArgs) -> Result<()> {
                 ))?
             );
         }
+        VulndbAction::Chains {
+            tech,
+            cve,
+            category,
+        } => {
+            let category = category
+                .map(|c| c.parse::<deep_eye_engine::attack_chains::Category>())
+                .transpose()
+                .map_err(|e| anyhow::anyhow!(e.to_string()))?;
+            let kb = deep_eye_engine::attack_chains::AttackChainKb::load_default();
+            let chains = kb.filter(tech.as_deref(), cve.as_deref(), category);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&serde_json::json!({
+                    "count": chains.len(),
+                    "errors": kb.errors(),
+                    "chains": chains,
+                }))?
+            );
+        }
     }
     Ok(())
 }
@@ -1511,6 +1543,21 @@ fn cmd_catalog(config_path: &Path, args: CatalogArgs) -> Result<()> {
                 .with_tools(tool_names)
                 .with_modules(modules.ids().into_iter().map(|s| s.to_string()))
                 .with_context(["http", "offline"]);
+            // Knowledge available to skills: repo docs plus attack-chain corpus refs.
+            let chain_kb = deep_eye_engine::attack_chains::AttackChainKb::load_default();
+            let chain_refs: Vec<String> = chain_kb
+                .chains()
+                .iter()
+                .flat_map(|c| {
+                    c.tech_stack.iter().map(|t| {
+                        format!(
+                            "attack_chains:{}",
+                            t.product.to_ascii_lowercase().replace(' ', "-")
+                        )
+                    })
+                })
+                .collect();
+            catalog = catalog.with_knowledge(chain_refs);
             let mcp_servers: Vec<String> = cfg.mcp_servers.iter().map(|m| m.name.clone()).collect();
             catalog = catalog.with_mcp(mcp_servers, Vec::<String>::new());
             let warnings = loader.validate(&catalog);

@@ -7,14 +7,17 @@ services:
     container_name: deep-eye-kali-tools
     network_mode: "none"   # default smoke/offline; adapters create per-run network namespace
     read_only: true
-    tmpfs:
-      - /tmp:size=64m,noexec,nosuid,nodev
     cap_drop:
       - ALL
     security_opt:
       - no-new-privileges:true
     pids_limit: 128
-    mem_limit: 512m
+    mem_limit: 1024m
     cpus: 1.0
     user: "10001:10001"
+    tmpfs:
+      - /tmp:rw,noexec,nosuid,nodev,size=256m
+      - /work:rw,noexec,nosuid,nodev,size=256m
+      - /home/tooluser:rw,noexec,nosuid,nodev,size=64m,mode=1777,uid=10001,gid=10001
+      - /home/tooluser/.config:rw,noexec,nosuid,nodev,size=32m,mode=1777,uid=10001,gid=10001
     command: ["nmap", "--version"]

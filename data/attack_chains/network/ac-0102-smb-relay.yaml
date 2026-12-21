@@ -1,0 +1,64 @@
+id: ac-0102-smb-relay
+name: SMB relay to NTLM authentication coercion
+category: network
+tech_stack:
+- product: SMB
+  vendor: Microsoft
+  versions: "SMB signing not required"
+cve_ids: []
+prerequisites:
+- SMB signing disabled on targets
+- NTLM allowed
+- Attacker on same segment
+stages:
+- phase: recon
+  summary: Enumerate hosts with signing disabled.
+  observables:
+  - SMB negotiation responses
+  - Signing required false
+- phase: initial-access
+  summary: Poisoned name resolution directs auth to attacker.
+  observables:
+  - LLMNR/NBT-NS responses
+  - NTLM auth to relay host
+- phase: execution
+  summary: Relayed session executes actions on victim host.
+  observables:
+  - 4624 type 3 logons
+  - Service creation events
+- phase: privilege-escalation
+  summary: Relayed admin access yields local admin.
+  observables:
+  - New service or scheduled task
+  - SMB share writes
+- phase: impact
+  summary: Domain escalation via relayed credentials.
+  observables:
+  - Lateral SMB sessions
+  - NTDS access
+detection:
+  sigma_rules:
+  - SMB Signing Disabled Host
+  - NTLM Authentication Relay Pattern
+  - Service Created After NTLM Logon
+  attack_techniques:
+  - T1557.001
+  - T1078
+  log_sources:
+  - Windows Security log
+  - Sysmon
+  - Zeek smb logs
+hardening:
+- Require SMB signing
+- Disable NTLM where possible
+- Enable EPA for AD CS and LDAP
+mitigation:
+- Network segmentation
+- Disable LLMNR/NBT-NS
+- Credential protection (Credential Guard)
+references:
+- https://learn.microsoft.com/en-us/windows/security/threat-protection/security-policy-settings/microsoft-network-server-digital-sign-communications-always
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

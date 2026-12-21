@@ -1,0 +1,59 @@
+id: ac-0125-ios-insecure-storage
+name: iOS/Android insecure local data storage
+category: mobile
+tech_stack:
+- product: Mobile application storage
+  vendor: Various
+  versions: "Plaintext NSUserDefaults/SharedPreferences or World-readable files"
+cve_ids: []
+prerequisites:
+- Secrets stored unencrypted
+- No keychain or keystore usage
+- Backup extraction possible
+stages:
+- phase: recon
+  summary: Analyse app data container with device access.
+  observables:
+  - Plaintext tokens in plist/shared_prefs
+  - World-readable files
+- phase: initial-access
+  summary: Device backup or rooted device extraction.
+  observables:
+  - Backup includes secrets
+  - adb pull accessible
+- phase: execution
+  summary: Token reuse against backend APIs.
+  observables:
+  - API calls from new client
+  - Session validity
+- phase: impact
+  summary: Account and business data exposure.
+  observables:
+  - Bulk data reads
+  - PII disclosure
+detection:
+  sigma_rules:
+  - Plaintext Credential in Mobile App Storage
+  - Device Backup Containing Tokens
+  - API Token Reuse from Non-App Client
+  attack_techniques:
+  - T1409
+  - T1552.001
+  log_sources:
+  - MDM
+  - backend auth log
+  - mobile threat defense
+hardening:
+- Use Keychain/Keystore
+- Encrypt local data
+- Exclude secrets from backup
+mitigation:
+- Token binding
+- Screen lock enforcement
+- Root/jailbreak detection
+references:
+- https://developer.apple.com/documentation/security/keychain-services
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

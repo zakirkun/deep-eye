@@ -1,0 +1,68 @@
+id: ac-0047-zimbra-webclient-xss-rce
+name: Zimbra web client XSS to mailbox compromise
+category: collaboration
+tech_stack:
+- product: Zimbra Collaboration
+  vendor: Synacor
+  versions: "8.8.15, 9.0 before patch"
+cve_ids:
+- CVE-2023-37580
+- CVE-2022-41352
+prerequisites:
+- Zimbra webmail exposed
+- User interaction with crafted email
+stages:
+- phase: recon
+  summary: Fingerprint Zimbra version via /service/soap and login page.
+  observables:
+  - /zimbra/ 200
+  - ZM_AUTH_TOKEN cookies
+- phase: initial-access
+  summary: Crafted message renders active content in web client.
+  observables:
+  - Email with HTML payload
+  - Session requests from new UA
+- phase: execution
+  summary: Script runs in webmail origin; session token stolen.
+  observables:
+  - Token replay from new IP
+  - Mailbox rule creation
+- phase: persistence
+  summary: Forwarding rule set for silent exfiltration.
+  observables:
+  - New filter rule
+  - External forward address
+- phase: impact
+  summary: Credential theft for downstream SSO services.
+  observables:
+  - LDAP password change
+  - Calendar data access
+detection:
+  sigma_rules:
+  - Zimbra Webmail Suspicious Session Replay
+  - Mail Forwarding Rule Created
+  - Zimbra HTML Email Payload
+  attack_techniques:
+  - T1189
+  - T1539
+  - T1114.003
+  log_sources:
+  - Zimbra mailbox.log
+  - webmail access log
+  - mail gateway logs
+hardening:
+- Patch Zimbra per advisory
+- Enable 2FA
+- Restrict webmail exposure
+mitigation:
+- Mail filtering for HTML payloads
+- Session binding to IP
+- Audit forwarding rules
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2023-37580
+- https://nvd.nist.gov/vuln/detail/CVE-2022-41352
+- https://wiki.zimbra.com/wiki/Security_Center
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,58 @@
+id: ac-0112-iso-motw-bypass
+name: ISO/IMG container bypass of Mark-of-the-Web
+category: desktop
+tech_stack:
+- product: Windows Mounted Images
+  vendor: Microsoft
+  versions: "Windows 10 1803-11 pre-patch"
+cve_ids: []
+prerequisites:
+- MOTW not propagated to mounted image contents
+- User opens archive attachment
+stages:
+- phase: recon
+  summary: Determine email filtering for container formats.
+  observables:
+  - ISO/IMG attachments allowed
+  - Archive scan gaps
+- phase: initial-access
+  summary: User mounts image and runs contained executable.
+  observables:
+  - Executable from drive letter without MOTW
+  - SmartScreen absent
+- phase: execution
+  summary: Payload runs with user context.
+  observables:
+  - Child process from explorer
+  - Outbound connections
+- phase: impact
+  summary: Ransomware deployment.
+  observables:
+  - File encryption
+  - Backup deletion
+detection:
+  sigma_rules:
+  - Executable Launched from Mounted ISO
+  - File Without Zone Identifier Executed
+  - Suspicious Child of Explorer
+  attack_techniques:
+  - T1204.002
+  - T1553.005
+  log_sources:
+  - Sysmon
+  - EDR
+  - email gateway log
+hardening:
+- Block container attachments at gateway
+- Patch to enforce MOTW on mounted images
+- Enable SmartScreen
+mitigation:
+- Application allowlisting
+- Macro and script blocking
+- User reporting channel
+references:
+- https://learn.microsoft.com/en-us/windows/security/operating-system-security/virus-and-threat-protection/microsoft-defender-antivirus/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

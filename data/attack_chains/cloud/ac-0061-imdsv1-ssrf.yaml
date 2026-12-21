@@ -1,0 +1,59 @@
+id: ac-0061-imdsv1-ssrf
+name: IMDSv1 SSRF credential theft from cloud instance
+category: cloud
+tech_stack:
+- product: EC2 Instance Metadata Service
+  vendor: AWS
+  versions: "IMDSv1 enabled"
+cve_ids: []
+prerequisites:
+- SSRF in application
+- IMDSv1 reachable (169.254.169.254)
+- Instance role with broad permissions
+stages:
+- phase: recon
+  summary: Identify URL-fetching features (previews, webhooks, imports).
+  observables:
+  - Features accepting URLs
+  - Delayed or proxied responses
+- phase: initial-access
+  summary: SSRF requests metadata paths for role credentials.
+  observables:
+  - Requests to 169.254.169.254
+  - Metadata User-Agent
+- phase: execution
+  summary: Temporary credentials used against AWS APIs.
+  observables:
+  - New principal activity
+  - API calls from external IP
+- phase: impact
+  summary: Data theft and persistence via IAM backdoors.
+  observables:
+  - S3 object reads
+  - New access key created
+detection:
+  sigma_rules:
+  - Cloud Metadata Endpoint Access from Application
+  - Instance Credentials Used from External IP
+  - New IAM Access Key Created
+  attack_techniques:
+  - T1552.005
+  - T1078.004
+  log_sources:
+  - VPC flow logs
+  - CloudTrail
+  - WAF logs
+hardening:
+- Enforce IMDSv2 (http tokens required)
+- Least-privilege instance roles
+- Egress restriction to metadata
+mitigation:
+- SSRF-safe URL fetchers
+- Network policy for 169.254.169.254
+- Credential expiry monitoring
+references:
+- https://docs.aws.amazon.com/AWSEC2/latest/UserGuide/configuring-instance-metadata-service.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

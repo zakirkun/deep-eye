@@ -1,0 +1,64 @@
+id: ac-0067-gcp-sa-key-abuse
+name: GCP service account key theft and impersonation
+category: cloud
+tech_stack:
+- product: Google Cloud IAM
+  vendor: Google Cloud
+  versions: "Long-lived SA JSON keys"
+cve_ids: []
+prerequisites:
+- Downloaded SA key in repo or host
+- Broad roles on SA
+- No key expiry
+stages:
+- phase: recon
+  summary: Search code hosts and buckets for key JSON patterns.
+  observables:
+  - Key files with private_key_id
+  - CI logs with base64 keys
+- phase: initial-access
+  summary: Key used to authenticate as service account.
+  observables:
+  - gcloud auth from new IP
+  - Token exchange events
+- phase: execution
+  summary: API access to project resources.
+  observables:
+  - storage/bigquery API calls
+  - Resource enumeration
+- phase: persistence
+  summary: New SA key or IAM binding added.
+  observables:
+  - CreateServiceAccountKey
+  - SetIamPolicy
+- phase: impact
+  summary: Data exfiltration and durable access.
+  observables:
+  - Bucket exports
+  - Dataset copies
+detection:
+  sigma_rules:
+  - GCP Service Account Key Used from New Location
+  - Service Account Key Created
+  - IAM Policy Binding Modified
+  attack_techniques:
+  - T1552.001
+  - T1098.001
+  log_sources:
+  - Cloud Audit Logs
+  - Security Command Center
+  - Cloud Logging
+hardening:
+- Disable SA key creation via org policy
+- Use Workload Identity Federation
+- Key rotation
+mitigation:
+- Secret scanning in repos
+- Alert on key auth from new ASN
+- Short-lived tokens
+references:
+- https://cloud.google.com/iam/docs/best-practices-for-managing-service-account-keys
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

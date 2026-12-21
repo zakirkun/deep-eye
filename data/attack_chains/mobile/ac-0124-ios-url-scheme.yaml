@@ -1,0 +1,59 @@
+id: ac-0124-ios-url-scheme
+name: iOS custom URL scheme hijack
+category: mobile
+tech_stack:
+- product: iOS app
+  vendor: Apple
+  versions: "Custom URL schemes without universal links"
+cve_ids: []
+prerequisites:
+- App uses custom scheme for sensitive flows
+- No universal link verification
+- Token in URL
+stages:
+- phase: recon
+  summary: Enumerate registered URL schemes in plist.
+  observables:
+  - CFBundleURLSchemes
+  - Scheme handling behaviour
+- phase: initial-access
+  summary: Malicious app registers same scheme.
+  observables:
+  - Scheme opens attacker app
+  - Intercepted callback
+- phase: execution
+  summary: OAuth or reset token captured by attacker app.
+  observables:
+  - Token replay
+  - Unusual session device
+- phase: impact
+  summary: Account takeover.
+  observables:
+  - Password reset abuse
+  - Data access
+detection:
+  sigma_rules:
+  - URL Scheme Claimed by Multiple Apps
+  - OAuth Callback Intercepted
+  - Login from Unexpected Device
+  attack_techniques:
+  - T1417
+  - T1528
+  log_sources:
+  - iOS device telemetry
+  - IdP logs
+  - backend auth log
+hardening:
+- Use universal links with associated domains
+- Bind tokens to device
+- PKCE for OAuth
+mitigation:
+- App attestation (DeviceCheck)
+- Short-lived tokens
+- Anomaly detection
+references:
+- https://developer.apple.com/documentation/xcode/allowing-apps-and-websites-to-link-to-your-content
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

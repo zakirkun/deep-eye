@@ -24,179 +24,19 @@ pub const CONTAINER_RUNTIME: &str = "docker-kali";
 /// Per-stream byte cap on captured output.
 pub const DEFAULT_OUTPUT_CAP: usize = 256 * 1024;
 
-/// Metadata for one curated external tool.
-#[derive(Debug, Clone, Copy)]
-pub struct ToolMetadata {
-    /// Registry name exposed to the agent.
-    pub name: &'static str,
-    pub description: &'static str,
-    /// Binary inside the image.
-    pub binary: &'static str,
-    /// Arguments always passed before the target.
-    pub base_args: &'static [&'static str],
-    /// Flag preceding the target (`-u`, `-h`, ...); `None` puts the target last.
-    pub target_flag: Option<&'static str>,
-    /// Default timeout.
-    pub timeout_secs: u64,
-}
+#[path = "registry/mod.rs"]
+pub mod registry;
 
-/// Explicit allowlist of tools the runtime may launch. No arbitrary binaries.
-pub const TOOL_REGISTRY: &[ToolMetadata] = &[
-    ToolMetadata {
-        name: "nmap",
-        description: "Port and service scan with nmap.",
-        binary: "nmap",
-        base_args: &[],
-        target_flag: None,
-        timeout_secs: 600,
-    },
-    ToolMetadata {
-        name: "httpx",
-        description: "HTTP probe with httpx.",
-        binary: "httpx",
-        base_args: &[],
-        target_flag: None,
-        timeout_secs: 300,
-    },
-    ToolMetadata {
-        name: "nuclei",
-        description: "Template-based vulnerability scan with nuclei.",
-        binary: "nuclei",
-        base_args: &[],
-        target_flag: Some("-u"),
-        timeout_secs: 600,
-    },
-    ToolMetadata {
-        name: "subfinder",
-        description: "Passive subdomain enumeration with subfinder.",
-        binary: "subfinder",
-        base_args: &[],
-        target_flag: Some("-d"),
-        timeout_secs: 120,
-    },
-    ToolMetadata {
-        name: "naabu",
-        description: "Fast port scan with naabu.",
-        binary: "naabu",
-        base_args: &[],
-        target_flag: Some("-host"),
-        timeout_secs: 300,
-    },
-    ToolMetadata {
-        name: "ffuf",
-        description: "Content discovery with ffuf against a common wordlist.",
-        binary: "ffuf",
-        base_args: &["-w", "/wordlists/kali/Discovery/Web-Content/common.txt"],
-        target_flag: Some("-u"),
-        timeout_secs: 300,
-    },
-    ToolMetadata {
-        name: "gobuster",
-        description: "Directory brute force with gobuster.",
-        binary: "gobuster",
-        base_args: &[
-            "dir",
-            "-w",
-            "/wordlists/kali/Discovery/Web-Content/common.txt",
-        ],
-        target_flag: Some("-u"),
-        timeout_secs: 300,
-    },
-    ToolMetadata {
-        name: "nikto",
-        description: "Web server misconfiguration scan with nikto.",
-        binary: "nikto",
-        base_args: &[],
-        target_flag: Some("-h"),
-        timeout_secs: 600,
-    },
-    ToolMetadata {
-        name: "sqlmap",
-        description: "SQL injection checks with sqlmap (batch mode).",
-        binary: "sqlmap",
-        base_args: &["--batch"],
-        target_flag: Some("-u"),
-        timeout_secs: 600,
-    },
-    ToolMetadata {
-        name: "whatweb",
-        description: "Technology fingerprinting with whatweb.",
-        binary: "whatweb",
-        base_args: &[],
-        target_flag: None,
-        timeout_secs: 120,
-    },
-    ToolMetadata {
-        name: "wafw00f",
-        description: "WAF detection with wafw00f.",
-        binary: "wafw00f",
-        base_args: &[],
-        target_flag: None,
-        timeout_secs: 120,
-    },
-    ToolMetadata {
-        name: "testssl",
-        description: "TLS configuration audit with testssl.sh.",
-        binary: "testssl.sh",
-        base_args: &[],
-        target_flag: None,
-        timeout_secs: 600,
-    },
-    ToolMetadata {
-        name: "dig",
-        description: "DNS lookup with dig.",
-        binary: "dig",
-        base_args: &[],
-        target_flag: None,
-        timeout_secs: 60,
-    },
-    ToolMetadata {
-        name: "curl",
-        description: "HTTP request with curl (in container).",
-        binary: "curl",
-        base_args: &["-sS", "--max-time", "20"],
-        target_flag: None,
-        timeout_secs: 60,
-    },
-    ToolMetadata {
-        name: "jq",
-        description: "JSON processor with jq (container).",
-        binary: "jq",
-        base_args: &["--version"],
-        target_flag: None,
-        timeout_secs: 15,
-    },
-    ToolMetadata {
-        name: "openssl",
-        description: "OpenSSL CLI (container).",
-        binary: "openssl",
-        base_args: &[],
-        target_flag: None,
-        timeout_secs: 30,
-    },
-];
+pub use registry::ToolMetadata;
+/// The curated registry (all categories).
+pub const TOOL_REGISTRY: &[ToolMetadata] = registry::ALL;
 
-/// Version/help flags for smoke checks inside the container (offline).
+/// Version/help flags for one tool (used by the offline registry smoke test).
 pub fn version_args(name: &str) -> Option<&'static [&'static str]> {
-    match name {
-        "nmap" => Some(&["--version"]),
-        "httpx" => Some(&["-version"]),
-        "nuclei" => Some(&["-version"]),
-        "subfinder" => Some(&["-version"]),
-        "naabu" => Some(&["-version"]),
-        "ffuf" => Some(&["-V"]),
-        "gobuster" => Some(&["version"]),
-        "nikto" => Some(&["-Version"]),
-        "sqlmap" => Some(&["--version"]),
-        "whatweb" => Some(&["--version"]),
-        "wafw00f" => Some(&["--version"]),
-        "testssl" => Some(&["--version"]),
-        "dig" => Some(&["-v"]),
-        "curl" => Some(&["--version"]),
-        "jq" => Some(&["--version"]),
-        "openssl" => Some(&["version"]),
-        _ => None,
-    }
+    TOOL_REGISTRY
+        .iter()
+        .find(|m| m.name == name)
+        .map(|m| m.version_args)
 }
 
 /// Look up a curated tool.
@@ -657,105 +497,137 @@ impl Tool for ContainerTool {
 
 // Every external tool is container-backed: registered statically for skills/agent catalogs.
 deep_eye_core::register_module!(
-    "container_nmap",
+    "container_adb",
     deep_eye_core::ModuleKind::Tool,
-    "Kali container tool: nmap",
+    "Kali container tool: adb",
     deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
         .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
     "deep-eye-tools"
 );
 deep_eye_core::register_module!(
-    "container_httpx",
+    "container_affinfo",
     deep_eye_core::ModuleKind::Tool,
-    "Kali container tool: httpx",
+    "Kali container tool: affinfo",
     deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
         .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
     "deep-eye-tools"
 );
 deep_eye_core::register_module!(
-    "container_nuclei",
+    "container_aide",
     deep_eye_core::ModuleKind::Tool,
-    "Kali container tool: nuclei",
+    "Kali container tool: aide",
     deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
         .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
     "deep-eye-tools"
 );
 deep_eye_core::register_module!(
-    "container_subfinder",
+    "container_aircrack-ng",
     deep_eye_core::ModuleKind::Tool,
-    "Kali container tool: subfinder",
+    "Kali container tool: aircrack-ng",
     deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
         .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
     "deep-eye-tools"
 );
 deep_eye_core::register_module!(
-    "container_naabu",
+    "container_apktool",
     deep_eye_core::ModuleKind::Tool,
-    "Kali container tool: naabu",
+    "Kali container tool: apktool",
     deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
         .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
     "deep-eye-tools"
 );
 deep_eye_core::register_module!(
-    "container_ffuf",
+    "container_arp-scan",
     deep_eye_core::ModuleKind::Tool,
-    "Kali container tool: ffuf",
+    "Kali container tool: arp-scan",
     deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
         .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
     "deep-eye-tools"
 );
 deep_eye_core::register_module!(
-    "container_gobuster",
+    "container_binwalk",
     deep_eye_core::ModuleKind::Tool,
-    "Kali container tool: gobuster",
+    "Kali container tool: binwalk",
     deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
         .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
     "deep-eye-tools"
 );
 deep_eye_core::register_module!(
-    "container_nikto",
+    "container_bully",
     deep_eye_core::ModuleKind::Tool,
-    "Kali container tool: nikto",
+    "Kali container tool: bully",
     deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
         .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
     "deep-eye-tools"
 );
 deep_eye_core::register_module!(
-    "container_sqlmap",
+    "container_cadaver",
     deep_eye_core::ModuleKind::Tool,
-    "Kali container tool: sqlmap",
+    "Kali container tool: cadaver",
     deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
         .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
     "deep-eye-tools"
 );
 deep_eye_core::register_module!(
-    "container_whatweb",
+    "container_certipy",
     deep_eye_core::ModuleKind::Tool,
-    "Kali container tool: whatweb",
+    "Kali container tool: certipy",
     deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
         .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
     "deep-eye-tools"
 );
 deep_eye_core::register_module!(
-    "container_wafw00f",
+    "container_cewl",
     deep_eye_core::ModuleKind::Tool,
-    "Kali container tool: wafw00f",
+    "Kali container tool: cewl",
     deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
         .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
     "deep-eye-tools"
 );
 deep_eye_core::register_module!(
-    "container_testssl",
+    "container_chkrootkit",
     deep_eye_core::ModuleKind::Tool,
-    "Kali container tool: testssl",
+    "Kali container tool: chkrootkit",
     deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
         .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
     "deep-eye-tools"
 );
 deep_eye_core::register_module!(
-    "container_dig",
+    "container_chntpw",
     deep_eye_core::ModuleKind::Tool,
-    "Kali container tool: dig",
+    "Kali container tool: chntpw",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_clamscan",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: clamscan",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_cmseek",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: cmseek",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_commix",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: commix",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_crunch",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: crunch",
     deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
         .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
     "deep-eye-tools"
@@ -769,6 +641,350 @@ deep_eye_core::register_module!(
     "deep-eye-tools"
 );
 deep_eye_core::register_module!(
+    "container_d2j-dex2jar",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: d2j-dex2jar",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_dc3dd",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: dc3dd",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_ddrescue",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: ddrescue",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_dig",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: dig",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_dirb",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: dirb",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_dirsearch",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: dirsearch",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_dnsenum",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: dnsenum",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_dnsmap",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: dnsmap",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_dnsrecon",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: dnsrecon",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_dnsx",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: dnsx",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_dsniff",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: dsniff",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_enum4linux",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: enum4linux",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_enum4linux-ng",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: enum4linux-ng",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_ettercap",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: ettercap",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_ewfinfo",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: ewfinfo",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_exiftool",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: exiftool",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_fastboot",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: fastboot",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_feroxbuster",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: feroxbuster",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_ffuf",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: ffuf",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_fierce",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: fierce",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_file",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: file",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_fls",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: fls",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_foremost",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: foremost",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_fping",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: fping",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_gitleaks",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: gitleaks",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_gobuster",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: gobuster",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_gospider",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: gospider",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_gpp-decrypt",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: gpp-decrypt",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_grype",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: grype",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_h8mail",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: h8mail",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_hakrawler",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: hakrawler",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_hashcat",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: hashcat",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_hashdeep",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: hashdeep",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_hcxdumptool",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: hcxdumptool",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_hcxpcapngtool",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: hcxpcapngtool",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_hping3",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: hping3",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_httpx",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: httpx",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_hydra",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: hydra",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_ideviceinfo",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: ideviceinfo",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_ifuse",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: ifuse",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_impacket-GetNPUsers",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: impacket-GetNPUsers",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_jadx",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: jadx",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_joomscan",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: joomscan",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
     "container_jq",
     deep_eye_core::ModuleKind::Tool,
     "Kali container tool: jq",
@@ -777,9 +993,537 @@ deep_eye_core::register_module!(
     "deep-eye-tools"
 );
 deep_eye_core::register_module!(
+    "container_kinit",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: kinit",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_kismet",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: kismet",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_kubectl",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: kubectl",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_ldapsearch",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: ldapsearch",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_lynis",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: lynis",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_masscan",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: masscan",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_medusa",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: medusa",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_mitm6",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: mitm6",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_mitmproxy",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: mitmproxy",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_naabu",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: naabu",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_nbtscan",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: nbtscan",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_ncat",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: ncat",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_ncrack",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: ncrack",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_netdiscover",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: netdiscover",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_ngrep",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: ngrep",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_nikto",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: nikto",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_nmap",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: nmap",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_nuclei",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: nuclei",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_nxc",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: nxc",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
     "container_openssl",
     deep_eye_core::ModuleKind::Tool,
     "Kali container tool: openssl",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_photorec",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: photorec",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_pixiewps",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: pixiewps",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_plistutil",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: plistutil",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_proxychains4",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: proxychains4",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_qsreplace",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: qsreplace",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_radare2",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: radare2",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_reaver",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: reaver",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_regripper",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: regripper",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_responder",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: responder",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_rizin",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: rizin",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_rkhunter",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: rkhunter",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_rmlint",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: rmlint",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_scalpel",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: scalpel",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_sherlock",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: sherlock",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_sigma",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: sigma",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_smbclient",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: smbclient",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_smbmap",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: smbmap",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_socat",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: socat",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_sqlmap",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: sqlmap",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_sslscan",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: sslscan",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_sslsplit",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: sslsplit",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_sslstrip",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: sslstrip",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_sslyze",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: sslyze",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_subfinder",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: subfinder",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_subjack",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: subjack",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_sublist3r",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: sublist3r",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_tcpdump",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: tcpdump",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_tcpflow",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: tcpflow",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_testdisk",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: testdisk",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_testssl",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: testssl",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_theharvester",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: theharvester",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_tlssled",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: tlssled",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_traceroute",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: traceroute",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_tshark",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: tshark",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_unzip",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: unzip",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_wafw00f",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: wafw00f",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_wfuzz",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: wfuzz",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_whatweb",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: whatweb",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_whois",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: whois",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_wifite",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: wifite",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_wpscan",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: wpscan",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_xsser",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: xsser",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_xsstrike",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: xsstrike",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_xxd",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: xxd",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_xz",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: xz",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_yara",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: yara",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_zip",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: zip",
     deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
         .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
     "deep-eye-tools"

@@ -1,0 +1,59 @@
+id: ac-0078-etcd-unauthenticated
+name: Unauthenticated etcd access to cluster secrets
+category: container
+tech_stack:
+- product: etcd
+  vendor: CNCF
+  versions: "<3.4 client cert auth disabled"
+cve_ids: []
+prerequisites:
+- etcd 2379 reachable
+- No TLS client auth
+- No firewall
+stages:
+- phase: recon
+  summary: Scan 2379/2380 for etcd responses.
+  observables:
+  - /version 200 etcdserver
+  - /health 200
+- phase: initial-access
+  summary: List keys and read secrets without auth.
+  observables:
+  - /v3/kv/range requests
+  - Keys dumped
+- phase: execution
+  summary: Stolen service account tokens used against API.
+  observables:
+  - API calls from external IP
+  - New identity
+- phase: impact
+  summary: Cluster takeover and data access.
+  observables:
+  - Secret decryption
+  - Workload changes
+detection:
+  sigma_rules:
+  - etcd Unauthenticated API Access
+  - etcd Key Enumeration
+  - Service Account Token Reuse
+  attack_techniques:
+  - T1552.001
+  - T1133
+  log_sources:
+  - etcd audit log
+  - Kubernetes audit log
+  - network flow logs
+hardening:
+- Enable TLS client auth
+- Restrict 2379 to control plane
+- Encrypt secrets at rest
+mitigation:
+- Network policies
+- Rotate certificates
+- Monitoring for etcd scans
+references:
+- https://etcd.io/docs/v3.5/op-guide/security/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

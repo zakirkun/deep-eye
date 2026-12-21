@@ -1,0 +1,66 @@
+id: ac-0050-citrix-bleed
+name: Citrix Bleed session token disclosure
+category: vpn-edge
+tech_stack:
+- product: Citrix NetScaler ADC/Gateway
+  vendor: Citrix
+  versions: "13.1 <13.1-49.15, 14.1 <14.1-8.50, 13.0 before 13.0-92.19"
+cve_ids:
+- CVE-2023-4966
+prerequisites:
+- NetScaler Gateway or AAA vserver exposed
+- Persistent sessions enabled
+stages:
+- phase: recon
+  summary: Probe /oauth/idp/.well-known/openid-configuration and VPN paths.
+  observables:
+  - NSC_ cookies
+  - NetScaler build string
+- phase: initial-access
+  summary: Oversized Host header leaks memory containing session tokens.
+  observables:
+  - Very long Host headers
+  - Repeated 200 with leakage
+- phase: execution
+  summary: Stolen session cookie replayed for authenticated access.
+  observables:
+  - Valid Citrix session from new IP
+  - Session reuse timestamps
+- phase: lateral-movement
+  summary: Internal AD and file shares reached through VPN.
+  observables:
+  - SMB/RDP from appliance
+  - AD queries
+- phase: impact
+  summary: Ransomware entry via trusted session; MFA bypass.
+  observables:
+  - MFA-less session access
+  - Data staging
+detection:
+  sigma_rules:
+  - Citrix NetScaler Memory Disclosure Attempt
+  - Session Cookie Replay from Different ASN
+  - Citrix Gateway Login Without MFA
+  attack_techniques:
+  - T1190
+  - T1539
+  - T1550.001
+  log_sources:
+  - NetScaler syslog
+  - VPN session log
+  - AD authentication log
+hardening:
+- Install Citrix updates and kill sessions
+- Revoke all active sessions after patch
+- Rotate credentials
+mitigation:
+- WAF on Host header length
+- MFA everywhere
+- Session lifetime limits
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2023-4966
+- https://support.citrix.com/article/CTX579459
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

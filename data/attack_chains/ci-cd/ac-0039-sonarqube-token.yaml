@@ -1,0 +1,58 @@
+id: ac-0039-sonarqube-token
+name: SonarQube default admin and webhook token abuse
+category: ci-cd
+tech_stack:
+- product: SonarQube
+  vendor: SonarSource
+  versions: "<9.9.4, <10.2.1 with default admin or exposed webhooks"
+cve_ids: []
+prerequisites:
+- Default admin/admin not rotated
+- Publicly reachable SonarQube
+stages:
+- phase: recon
+  summary: Detect /api/system/status and version.
+  observables:
+  - /api/system/status 200
+  - SonarQube login page
+- phase: initial-access
+  summary: Default or brute-forced admin login yields token creation.
+  observables:
+  - POST /api/user_tokens/generate
+  - Admin login success
+- phase: execution
+  summary: Webhook or analysis config used to exfiltrate source.
+  observables:
+  - New webhook URL
+  - Analysis job changes
+- phase: impact
+  summary: Source code and quality gate config disclosure.
+  observables:
+  - Bulk project export
+  - New admin user
+detection:
+  sigma_rules:
+  - SonarQube Default Admin Login
+  - New SonarQube Webhook Configured
+  - User Token Generated
+  attack_techniques:
+  - T1078
+  - T1098
+  log_sources:
+  - SonarQube access log
+  - SonarQube audit log
+  - WAF logs
+hardening:
+- Rotate admin credentials
+- Upgrade SonarQube
+- Force authentication
+mitigation:
+- SSO integration
+- Network allowlist
+- Token expiry policy
+references:
+- https://www.sonarsource.com/products/sonarqube/downloads/historical-downloads/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,67 @@
+id: ac-0031-gitlab-ci-variable-exfil
+name: GitLab CI variable exfiltration via pipeline injection
+category: ci-cd
+tech_stack:
+- product: GitLab CI/CD
+  vendor: GitLab
+  versions: "13.x-16.x"
+cve_ids:
+- CVE-2023-2825
+prerequisites:
+- Attacker can push branch or open MR
+- Protected variables not scoped
+- Runners with privileged tokens
+stages:
+- phase: recon
+  summary: Enumerate project visibility and CI config.
+  observables:
+  - /.gitlab-ci.yml 200
+  - Job artifacts public
+- phase: initial-access
+  summary: MR pipeline runs modified CI config with access to variables.
+  observables:
+  - New pipeline on fork/MR
+  - env dump in job log
+- phase: execution
+  summary: Job script prints masked variables or uses them against registry.
+  observables:
+  - Masked variable leakage
+  - Registry auth from job
+- phase: persistence
+  summary: CI token or deploy key created.
+  observables:
+  - New project access token
+  - Deploy key added
+- phase: impact
+  summary: Supply-chain intrusion into downstream deployments.
+  observables:
+  - Artifact publishing
+  - Production deploy from attacker job
+detection:
+  sigma_rules:
+  - GitLab CI Job Environment Dump
+  - Suspicious Pipeline on Merge Request
+  - New Deploy Key Created
+  attack_techniques:
+  - T1078.004
+  - T1552.001
+  - T1195.002
+  log_sources:
+  - GitLab audit events
+  - GitLab CI job logs
+  - cloud audit logs
+hardening:
+- Patch GitLab
+- Use protected branches and environments
+- Restrict fork pipelines
+mitigation:
+- Masked and protected variables
+- OIDC federation instead of static secrets
+- Runner isolation
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2023-2825
+- https://docs.gitlab.com/ee/ci/variables/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

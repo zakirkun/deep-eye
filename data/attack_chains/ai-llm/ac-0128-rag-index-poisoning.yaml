@@ -1,0 +1,64 @@
+id: ac-0128-rag-index-poisoning
+name: RAG knowledge base poisoning
+category: ai-llm
+tech_stack:
+- product: RAG pipeline
+  vendor: Various
+  versions: "Unvalidated document ingestion into vector store"
+cve_ids: []
+prerequisites:
+- Untrusted documents ingested
+- No provenance scoring
+- Retrieval used for decisions
+stages:
+- phase: recon
+  summary: Determine ingestion sources and retrieval behaviour.
+  observables:
+  - Upload endpoints
+  - Citations in responses
+- phase: initial-access
+  summary: Attacker document added to corpus.
+  observables:
+  - New document in vector store
+  - Embedding upsert
+- phase: execution
+  summary: Malicious content retrieved into prompt.
+  observables:
+  - Retrieval of attacker document
+  - Answers with injected facts
+- phase: persistence
+  summary: Document remains in index over updates.
+  observables:
+  - Index entries with attacker source
+  - Re-embedding events
+- phase: impact
+  summary: Misinformed actions and data leakage.
+  observables:
+  - Unauthorized data in answers
+  - Tool actions based on poisoned content
+detection:
+  sigma_rules:
+  - Document Ingested from Untrusted Source
+  - Retrieval of Low-Trust Document
+  - Answer Content Mismatch With Policy
+  attack_techniques:
+  - T1565.001
+  - T1659
+  log_sources:
+  - RAG ingestion log
+  - vector store audit
+  - LLM gateway logs
+hardening:
+- Validate and sign ingested documents
+- Provenance weighting
+- Separate trust tiers
+mitigation:
+- Human review for high-impact corpora
+- Retrieval allowlists
+- Output guardrails
+references:
+- https://owasp.org/www-project-top-10-for-large-language-model-applications/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

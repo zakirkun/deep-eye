@@ -1,0 +1,66 @@
+id: ac-0018-citrix-adc-path-traversal
+name: Citrix ADC/Gateway path traversal to RCE
+category: web-framework
+tech_stack:
+- product: Citrix ADC
+  vendor: Citrix
+  versions: "10.5, 11.1, 12.0, 12.1, 13.0 before builds"
+cve_ids:
+- CVE-2019-19781
+prerequisites:
+- Citrix ADC or Gateway with VPN/AAA virtual server
+- Exposed management interface
+stages:
+- phase: recon
+  summary: Identify Citrix endpoints and build strings.
+  observables:
+  - /vpn/ 200
+  - NSC_ cookies
+- phase: initial-access
+  summary: Path traversal reaches Perl template execution paths.
+  observables:
+  - Encoded ../ in URL to /vpns/
+  - Unexpected template fetches
+- phase: execution
+  summary: Template-based command execution on appliance.
+  observables:
+  - Shell commands on ADC
+  - XML template written
+- phase: persistence
+  summary: Cron and template backdoor on appliance.
+  observables:
+  - Modified /var/vpn templates
+  - cron entries
+- phase: impact
+  summary: VPN session and credential compromise.
+  observables:
+  - Session store reads
+  - Lateral to internal networks
+detection:
+  sigma_rules:
+  - Citrix ADC Directory Traversal Attempt
+  - Appliance Shell Command Execution
+  - VPN Appliance Template Modification
+  attack_techniques:
+  - T1190
+  - T1059.006
+  - T1505.003
+  log_sources:
+  - Citrix ADC access log
+  - NetScaler audit log
+  - network flow logs
+hardening:
+- Apply Citrix mitigation then upgrade
+- Remove public management access
+- Revoke VPN sessions
+mitigation:
+- WAF traversal rules
+- Restrict /vpns path
+- Appliance config integrity checks
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2019-19781
+- https://support.citrix.com/article/CTX267027
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

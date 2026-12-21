@@ -1,0 +1,58 @@
+id: ac-0095-jwt-kid-traversal
+name: JWT kid header path traversal and injection
+category: crypto-identity
+tech_stack:
+- product: JWT libraries
+  vendor: Various
+  versions: "kid used in file or SQL lookup"
+cve_ids: []
+prerequisites:
+- kid header used unsafely for key lookup
+- Local file or DB key store
+stages:
+- phase: recon
+  summary: Inspect kid values and key rotation behaviour.
+  observables:
+  - kid in header
+  - Multiple kid values in use
+- phase: initial-access
+  summary: kid traversal points to attacker-controlled or known key.
+  observables:
+  - Traversal in kid
+  - Signature accepted with wrong key
+- phase: execution
+  summary: Privileged actions with forged claims.
+  observables:
+  - Admin API access
+  - New role claims
+- phase: impact
+  summary: Account takeover.
+  observables:
+  - Password change
+  - Data export
+detection:
+  sigma_rules:
+  - JWT kid Header Traversal Attempt
+  - JWT Signed with Unexpected Key
+  - Privileged Claim Escalation
+  attack_techniques:
+  - T1550.001
+  - T1083
+  log_sources:
+  - API gateway log
+  - auth service log
+  - WAF logs
+hardening:
+- Validate kid against allowlist
+- Store keys in JWKS
+- Never build paths from headers
+mitigation:
+- Key rotation
+- Token revocation
+- Anomaly detection
+references:
+- https://datatracker.ietf.org/doc/html/rfc7515
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

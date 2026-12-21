@@ -1,0 +1,64 @@
+id: ac-0080-image-supply-chain
+name: Base image supply-chain compromise
+category: container
+tech_stack:
+- product: Container base images
+  vendor: Various
+  versions: "Unpinned tags from public registries"
+cve_ids: []
+prerequisites:
+- Dockerfile uses latest tag
+- No digest pinning
+- No SBOM verification
+stages:
+- phase: recon
+  summary: Inspect Dockerfiles and image metadata.
+  observables:
+  - FROM with latest
+  - Labels and layers
+- phase: initial-access
+  summary: Compromised upstream image or dependency layer.
+  observables:
+  - Unexpected layer added
+  - New maintainer
+- phase: execution
+  summary: Malicious entrypoint runs at deploy.
+  observables:
+  - Outbound connections from container
+  - Crypto-miner binaries
+- phase: persistence
+  summary: Backdoor in image rebuilds.
+  observables:
+  - Layer diff in registry
+  - Rebuild keeps payload
+- phase: impact
+  summary: Fleet-wide compromise.
+  observables:
+  - Credential harvesting
+  - Data exfiltration
+detection:
+  sigma_rules:
+  - Unpinned Base Image Reference
+  - Unexpected Layer in Base Image
+  - Crypto-Mining Process in Container
+  attack_techniques:
+  - T1195.002
+  - T1525
+  log_sources:
+  - Registry audit
+  - CI pipeline logs
+  - runtime detection
+hardening:
+- Pin images by digest
+- Use trusted minimal bases
+- Rebuild regularly
+mitigation:
+- SBOM and provenance (SLSA)
+- Signature verification
+- Runtime monitoring
+references:
+- https://slsa.dev/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

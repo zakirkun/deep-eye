@@ -1,0 +1,67 @@
+id: ac-0034-argocd-default-admin
+name: Argo CD default admin and sync abuse
+category: ci-cd
+tech_stack:
+- product: Argo CD
+  vendor: Argo Project
+  versions: "<2.8.4, <2.7.16, <2.6.15"
+cve_ids:
+- CVE-2022-31036
+prerequisites:
+- Argo CD UI/API exposed
+- Default admin password not rotated
+- High-privilege repo credentials
+stages:
+- phase: recon
+  summary: Detect Argo CD login and version endpoints.
+  observables:
+  - /api/version 200
+  - Argo CD UI assets
+- phase: initial-access
+  summary: Default or weak admin credentials yield full control.
+  observables:
+  - Successful admin login
+  - api/v1/session
+- phase: execution
+  summary: Malicious manifest synced to cluster.
+  observables:
+  - New Application resource
+  - Privileged pod created
+- phase: persistence
+  summary: New cluster secret or repo added.
+  observables:
+  - argocd-secret modification
+  - New repository credential
+- phase: impact
+  summary: Cluster-wide workload compromise and data access.
+  observables:
+  - ClusterRoleBinding creation
+  - Secret enumeration
+detection:
+  sigma_rules:
+  - Argo CD Admin Login from New Source
+  - Unexpected Application Sync
+  - Cluster Admin Binding Created
+  attack_techniques:
+  - T1078
+  - T1098
+  - T1610
+  log_sources:
+  - Argo CD audit log
+  - Kubernetes audit log
+  - cloud audit logs
+hardening:
+- Upgrade Argo CD
+- Rotate default admin password
+- Enable SSO and RBAC
+mitigation:
+- Network policy for Argo
+- Restrict repo write access
+- Admission control on privileged pods
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2022-31036
+- https://argo-cd.readthedocs.io/en/stable/operator-manual/security/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

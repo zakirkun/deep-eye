@@ -1,0 +1,60 @@
+id: ac-0024-openresty-lua-injection
+name: OpenResty Lua subrequest request smuggling
+category: web-server
+tech_stack:
+- product: OpenResty
+  vendor: OpenResty
+  versions: "<1.21.4.2 with unsafe content_by_lua"
+cve_ids:
+- CVE-2020-11724
+prerequisites:
+- OpenResty before 1.15.8.4 / 1.21.4.1
+- Lua handlers using ngx.location.capture on untrusted input
+- Front-end proxy and back-end disagree on request boundaries
+stages:
+- phase: recon
+  summary: Identify OpenResty front ends and Lua-based routing layers.
+  observables:
+  - 'Server: openresty'
+  - stack traceback with lua
+  - ngx_lua error pages
+- phase: initial-access
+  summary: Crafted request desynchronises front-end and back-end parsing through a Lua subrequest.
+  observables:
+  - Conflicting Content-Length and Transfer-Encoding
+  - 404/400 on smuggled prefix
+- phase: execution
+  summary: Smuggled request reaches a back-end endpoint the front end meant to block.
+  observables:
+  - Back-end log shows prefix request
+  - Admin-only path accessed
+- phase: impact
+  summary: Auth bypass and cache poisoning across the gateway.
+  observables:
+  - Cached responses with attacker content
+  - Privileged endpoint access
+detection:
+  sigma_rules:
+  - HTTP Request Smuggling Pattern (CL.TE/TE.CL)
+  - Back-End Request Without Matching Front-End Log
+  - Unexpected Admin Path Access via Proxy
+  attack_techniques:
+  - T1190
+  - T1059.006
+  log_sources:
+  - nginx access log
+  - nginx error log
+  - EDR process events
+hardening:
+- Upgrade OpenResty to 1.21.4.2+
+- Use HTTP/2 end-to-end where possible
+- Reject requests with both CL and TE headers
+mitigation:
+- Upgrade OpenResty|Reject ambiguous framing at edge|Single enforcement point for request parsing
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2020-11724
+- https://openresty.org/en/ann-1021004002.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

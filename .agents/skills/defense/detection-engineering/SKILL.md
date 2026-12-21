@@ -4,7 +4,7 @@ description: Write, review and tune Sigma/YARA/Suricata detections with offline 
 tags: [defensive, detection, sigma, yara, suricata]
 tools: [scope_check]
 modules: [compliance_mapping, defense_mappings]
-knowledge: [docs/DEFENSE_MODULES.md, docs/research/raw/07-security-topics.md]
+knowledge: [docs/DEFENSE_MODULES.md, docs/ATTACK_CHAINS.md, attack_chains:apache-http-server]
 context: [offline]
 metadata:
   de.workflow: detection-response

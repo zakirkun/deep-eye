@@ -1,0 +1,58 @@
+id: ac-0105-dns-rebinding
+name: DNS rebinding against internal services
+category: network
+tech_stack:
+- product: DNS
+  vendor: Various
+  versions: "Short TTL with alternating A records"
+cve_ids: []
+prerequisites:
+- Browser-based attack against internal service
+- No Host header validation
+- TTL low
+stages:
+- phase: recon
+  summary: Identify internal services accessible from browser network.
+  observables:
+  - Internal admin panels
+  - Device web UIs
+- phase: initial-access
+  summary: Attacker domain resolves to victim internal IP after rebinding.
+  observables:
+  - Alternating resolutions
+  - Requests with internal Host headers
+- phase: execution
+  summary: Browser issues requests to internal API.
+  observables:
+  - Cross-origin requests to private IPs
+  - Host header mismatch
+- phase: impact
+  summary: Router or internal service reconfiguration.
+  observables:
+  - DNS settings changed on router
+  - Data exfiltration
+detection:
+  sigma_rules:
+  - DNS Rebinding Resolution Flip
+  - Internal Service Access with External Host Header
+  attack_techniques:
+  - T1557
+  - T1189
+  log_sources:
+  - DNS query logs
+  - proxy logs
+  - firewall logs
+hardening:
+- Validate Host headers
+- Enable DNS rebinding protection
+- Require auth on internal services
+mitigation:
+- Browser network segmentation
+- Pinned TLS certificates
+- Egress proxy
+references:
+- https://datatracker.ietf.org/doc/html/rfc8484
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

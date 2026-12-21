@@ -1,0 +1,59 @@
+id: ac-0070-terraform-state-exposure
+name: Terraform state file exposure to full infrastructure control
+category: cloud
+tech_stack:
+- product: Terraform
+  vendor: HashiCorp
+  versions: "Remote state in S3/GCS without encryption or access control"
+cve_ids: []
+prerequisites:
+- State stored in public or broadly readable bucket
+- State contains secrets
+- No locking
+stages:
+- phase: recon
+  summary: Enumerate bucket names and common state key paths.
+  observables:
+  - terraform.tfstate listed
+  - State JSON structure
+- phase: initial-access
+  summary: Download state and extract credentials and resource IDs.
+  observables:
+  - State file GET
+  - Secret values in state
+- phase: execution
+  summary: Use extracted keys or provider tokens.
+  observables:
+  - API access from new source
+  - Resource enumeration
+- phase: impact
+  summary: Infrastructure tampering and destruction.
+  observables:
+  - Resource deletion
+  - Backdoor resources created
+detection:
+  sigma_rules:
+  - Terraform State File Public Access
+  - Cloud Credentials Used from New Source
+  - Unexpected Infrastructure Deletion
+  attack_techniques:
+  - T1552.001
+  - T1530
+  log_sources:
+  - S3/GCS access logs
+  - CloudTrail
+  - Terraform Cloud audit
+hardening:
+- Encrypt and restrict state bucket
+- Use remote backend with IAM
+- Never commit state to git
+mitigation:
+- State locking
+- Secret scanning
+- Backup and versioning
+references:
+- https://developer.hashicorp.com/terraform/language/state/sensitive-data
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

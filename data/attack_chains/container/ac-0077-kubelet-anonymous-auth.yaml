@@ -1,0 +1,66 @@
+id: ac-0077-kubelet-anonymous-auth
+name: Kubelet anonymous authentication abuse
+category: container
+tech_stack:
+- product: Kubernetes kubelet
+  vendor: CNCF
+  versions: "--anonymous-auth=true, <1.14 defaults"
+cve_ids:
+- CVE-2018-1002105
+prerequisites:
+- Kubelet port 10250 reachable
+- Anonymous auth or weak client cert
+- No network policy
+stages:
+- phase: recon
+  summary: Probe kubelet endpoints on 10250/10255.
+  observables:
+  - /pods 200 without auth
+  - /healthz 200
+- phase: initial-access
+  summary: Read pod specs and exec into containers.
+  observables:
+  - /exec requests
+  - Logs endpoint access
+- phase: execution
+  summary: Commands run inside other pods.
+  observables:
+  - kubelet exec audit
+  - Process anomalies
+- phase: lateral-movement
+  summary: Pivot to API server via stolen tokens.
+  observables:
+  - Token use from node
+  - New API subject
+- phase: impact
+  summary: Cluster-wide compromise.
+  observables:
+  - Secret enumeration
+  - Workload modification
+detection:
+  sigma_rules:
+  - Kubelet Anonymous Access
+  - Kubelet Exec API Abuse
+  - API Server Token Use from Node
+  attack_techniques:
+  - T1133
+  - T1609
+  log_sources:
+  - kubelet log
+  - Kubernetes audit log
+  - network flow logs
+hardening:
+- Disable anonymous auth
+- Enable webhook authorization
+- Rotate kubelet certificates
+mitigation:
+- Firewall 10250
+- Node network policy
+- CIS benchmark checks
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2018-1002105
+- https://kubernetes.io/docs/reference/command-line-tools-reference/kubelet/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

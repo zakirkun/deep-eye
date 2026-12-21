@@ -1,0 +1,65 @@
+id: ac-0110-office-macro-dropper
+name: Office macro document delivering loader
+category: desktop
+tech_stack:
+- product: Microsoft Office
+  vendor: Microsoft
+  versions: "Windows builds with macros enabled"
+cve_ids: []
+prerequisites:
+- Macros enabled by user or policy
+- Mark-of-the-Web bypassed or trusted location
+- No ASR rules
+stages:
+- phase: recon
+  summary: Understand user role and email gateway filtering.
+  observables:
+  - Phishing email delivered
+  - Attachment naming patterns
+- phase: initial-access
+  summary: User opens document and enables content.
+  observables:
+  - WINWORD.EXE spawning child
+  - Document from external sender
+- phase: execution
+  summary: Macro launches script host and downloads loader.
+  observables:
+  - wscript/cscript/mshta child process
+  - Outbound HTTPS from Office
+- phase: persistence
+  summary: Registry Run key or scheduled task created.
+  observables:
+  - Autorun entry
+  - Task Scheduler event
+- phase: impact
+  summary: Ransomware or infostealer deployment.
+  observables:
+  - Shadow copy deletion
+  - Credential access tooling
+detection:
+  sigma_rules:
+  - Office Application Spawning Script Host
+  - Suspicious Document from Internet Zone
+  - Run Key Persistence Added
+  attack_techniques:
+  - T1204.002
+  - T1059.005
+  - T1547.001
+  log_sources:
+  - Sysmon process creation
+  - Windows Security log
+  - email gateway log
+hardening:
+- Block macros from internet documents
+- Enable ASR rules
+- Disable unused script hosts
+mitigation:
+- Application allowlisting
+- Attack surface reduction
+- Phishing-resistant email controls
+references:
+- https://learn.microsoft.com/en-us/deployoffice/security/internet-macros-blocked
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

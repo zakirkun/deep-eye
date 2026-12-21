@@ -1,0 +1,59 @@
+id: ac-0108-bgp-hijack
+name: BGP route hijack and prefix leakage
+category: network
+tech_stack:
+- product: BGP
+  vendor: Various
+  versions: "Unauthenticated peering or loose filters"
+cve_ids: []
+prerequisites:
+- Peering without RPKI validation
+- Missing prefix filters
+- No max-prefix limits
+stages:
+- phase: recon
+  summary: Enumerate AS relationships and prefixes.
+  observables:
+  - BGP looking glass
+  - RouteViews data
+- phase: initial-access
+  summary: Announce more-specific prefix for target range.
+  observables:
+  - Unexpected AS path
+  - Traffic shifts
+- phase: execution
+  summary: Traffic intercepted or blackholed.
+  observables:
+  - Latency/traceroute changes
+  - Certificate misissuance
+- phase: impact
+  summary: Traffic interception and service outage.
+  observables:
+  - Credential capture
+  - DDoS impact
+detection:
+  sigma_rules:
+  - BGP Prefix Announcement Anomaly
+  - AS Path Manipulation
+  - Unexpected More-Specific Route
+  attack_techniques:
+  - T1557
+  - T1692
+  log_sources:
+  - BGP monitoring (BGPStream)
+  - router logs
+  - NetFlow
+hardening:
+- Implement RPKI ROA validation
+- Prefix and AS path filters
+- Max-prefix limits
+mitigation:
+- Peer locking (RFC 7454)
+- IRR registration
+- Out-of-band monitoring
+references:
+- https://www.rfc-editor.org/rfc/rfc7454
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

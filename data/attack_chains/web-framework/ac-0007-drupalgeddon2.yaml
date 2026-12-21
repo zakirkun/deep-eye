@@ -1,0 +1,66 @@
+id: ac-0007-drupalgeddon2
+name: Drupalgeddon2 form API injection to RCE
+category: web-framework
+tech_stack:
+- product: Drupal
+  vendor: Drupal
+  versions: "7.x <7.58, 8.3.x <8.3.9, 8.4.x <8.4.6, 8.5.x <8.5.1"
+cve_ids:
+- CVE-2018-7600
+prerequisites:
+- Default Drupal 7/8 with user registration or comment forms
+- No WAF
+stages:
+- phase: recon
+  summary: Detect Drupal version via CHANGELOG.txt, /user/login, generator meta.
+  observables:
+  - 'X-Generator: Drupal'
+  - /CHANGELOG.txt 200
+- phase: initial-access
+  summary: 'POST to form endpoint with #-prefixed keys reaching render arrays.'
+  observables:
+  - 'form_id=user_register_form with #post_render'
+  - '#lazy_builder in request'
+- phase: execution
+  summary: Callback executes command through render pipeline.
+  observables:
+  - php-fpm child running sh
+  - Unexpected file in /var/www
+- phase: persistence
+  summary: Dropped PHP shell in sites/default/files.
+  observables:
+  - New .php in files dir
+  - Request to files/*.php
+- phase: impact
+  summary: CMS compromise used for SEO spam and card skimming.
+  observables:
+  - Injected JS in pages
+  - Crypto-miner processes
+detection:
+  sigma_rules:
+  - Drupal Form API Injection Attempt
+  - PHP File Written to Drupal Files Directory
+  - Web Shell Access Pattern
+  attack_techniques:
+  - T1190
+  - T1059.004
+  - T1505.003
+  log_sources:
+  - webserver access log
+  - Drupal watchdog log
+  - auditd file writes
+hardening:
+- Upgrade to 7.58 / 8.3.9 / 8.4.6 / 8.5.1
+- Disable PHP execution in files dir
+- Restrict registration
+mitigation:
+- WAF Drupalgeddon rules
+- File integrity monitoring
+- Least-privilege PHP-FPM pool
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2018-7600
+- https://www.drupal.org/sa-core-2018-002
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

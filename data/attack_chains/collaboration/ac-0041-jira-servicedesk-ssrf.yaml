@@ -1,0 +1,59 @@
+id: ac-0041-jira-servicedesk-ssrf
+name: Jira Service Management SSRF to internal access
+category: collaboration
+tech_stack:
+- product: Jira Service Management
+  vendor: Atlassian
+  versions: "<4.20.7, <4.22.0 per advisory"
+cve_ids:
+- CVE-2022-26135
+prerequisites:
+- JSM with public portal
+- Integration features enabled
+stages:
+- phase: recon
+  summary: Enumerate /servicedesk and portal URLs.
+  observables:
+  - Portal page 200
+  - JSM version header
+- phase: initial-access
+  summary: Crafted portal request triggers server-side fetch.
+  observables:
+  - Absolute URIs in request body
+  - Delayed responses
+- phase: execution
+  summary: Batch endpoint issues server-side requests to internal targets.
+  observables:
+  - Server-side fetch of intranet URL
+  - Response containing internal data
+- phase: impact
+  summary: Internal service access and metadata credential theft.
+  observables:
+  - 169.254.169.254 hits
+  - Internal admin responses
+detection:
+  sigma_rules:
+  - Jira Service Management SSRF Pattern
+  - Metadata Endpoint Access from App Tier
+  attack_techniques:
+  - T1190
+  - T1552.005
+  log_sources:
+  - Atlassian access log
+  - VPC flow logs
+  - WAF logs
+hardening:
+- Patch per advisory
+- Restrict outbound egress
+- Enable SSRF protections
+mitigation:
+- IMDSv2
+- Network segmentation
+- WAF absolute-URI blocking
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2022-26135
+- https://confluence.atlassian.com/security/security-bulletin-may-2022-1128936154.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

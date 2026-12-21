@@ -4,7 +4,7 @@ description: First-responder digital forensics and incident response triage for 
 tags: [defensive, dfir, incident-response, forensics]
 tools: [scope_check]
 modules: [secret_scanning, defense_forensics, compliance_mapping]
-knowledge: [docs/DEFENSE_MODULES.md, docs/research/ENGINEERING_TECH_CVE_PATCH.md]
+knowledge: [docs/DEFENSE_MODULES.md, docs/ATTACK_CHAINS.md, attack_chains:jenkins]
 context: [offline]
 metadata:
   de.workflow: security-ops

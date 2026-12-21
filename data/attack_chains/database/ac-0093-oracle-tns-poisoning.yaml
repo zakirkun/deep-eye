@@ -1,0 +1,61 @@
+id: ac-0093-oracle-tns-poisoning
+name: Oracle TNS listener poisoning and credential capture
+category: database
+tech_stack:
+- product: Oracle Database
+  vendor: Oracle
+  versions: "11g/12c/19c with unpatched listener"
+cve_ids:
+- CVE-2012-1675
+prerequisites:
+- TNS listener 1521 reachable
+- No valid node checking
+- Client connects without TCPS
+stages:
+- phase: recon
+  summary: Enumerate 1521 and listener version.
+  observables:
+  - tnsping response
+  - Listener banner
+- phase: initial-access
+  summary: Rogue listener redirects client connections.
+  observables:
+  - Clients connecting to unexpected host
+  - Auth attempts seen by attacker
+- phase: execution
+  summary: Captured credentials used against database.
+  observables:
+  - Login with harvested creds
+  - New session
+- phase: impact
+  summary: Database data theft and privilege escalation.
+  observables:
+  - DBA role usage
+  - Schema exports
+detection:
+  sigma_rules:
+  - Oracle TNS Listener Anomaly
+  - Database Login from New Host
+  - Rogue Listener Registration
+  attack_techniques:
+  - T1557
+  - T1078
+  log_sources:
+  - Oracle listener log
+  - DB audit (unified)
+  - network flow logs
+hardening:
+- Apply CPU patch with valid node checking
+- Use TCPS
+- Restrict 1521
+mitigation:
+- Network segmentation
+- Strong password policy
+- Audit DBA activity
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2012-1675
+- https://www.oracle.com/security-alerts/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

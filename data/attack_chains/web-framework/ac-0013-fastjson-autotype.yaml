@@ -1,0 +1,62 @@
+id: ac-0013-fastjson-autotype
+name: Fastjson autotype deserialization RCE
+category: web-framework
+tech_stack:
+- product: fastjson
+  vendor: Alibaba
+  versions: "<=1.2.24, 1.2.25-1.2.80 with autotype bypasses"
+cve_ids:
+- CVE-2017-18349
+- CVE-2022-25845
+prerequisites:
+- Application parses untrusted JSON with fastjson
+- AutoType enabled or bypassable
+stages:
+- phase: recon
+  summary: Find JSON-accepting endpoints and error messages naming fastjson.
+  observables:
+  - com.alibaba.fastjson in stack trace
+  - JSON body endpoints
+- phase: initial-access
+  summary: '@type key selects a gadget class during parsing.'
+  observables:
+  - '@type in JSON body'
+  - JNDI or TemplatesImpl references
+- phase: execution
+  summary: Gadget chain triggers class loading and command execution.
+  observables:
+  - JNDI lookups
+  - java child process
+- phase: impact
+  summary: App server compromise, secrets in env.
+  observables:
+  - Credential access
+  - Lateral DB connections
+detection:
+  sigma_rules:
+  - Fastjson AutoType Deserialization Attempt
+  - JNDI Lookup from Java Application
+  - Suspicious Child Process of Java
+  attack_techniques:
+  - T1190
+  - T1059.007
+  log_sources:
+  - webserver access log
+  - JVM application log
+  - EDR process events
+hardening:
+- Upgrade fastjson to 2.x safe mode
+- Disable autoType
+- Use safeMode allowlist
+mitigation:
+- WAF @type signatures
+- Input schema validation
+- Egress deny LDAP/RMI
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2017-18349
+- https://nvd.nist.gov/vuln/detail/CVE-2022-25845
+- https://github.com/alibaba/fastjson/wiki/security_update_20220523
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,65 @@
+id: ac-0046-sharepoint-toolpane
+name: SharePoint ToolPane deserialization exploitation
+category: collaboration
+tech_stack:
+- product: SharePoint Server
+  vendor: Microsoft
+  versions: "2013, 2016, 2019 before patches"
+cve_ids:
+- CVE-2020-1147
+prerequisites:
+- SharePoint on-prem with public site
+- ToolPane accessible
+stages:
+- phase: recon
+  summary: Identify SharePoint and version via layouts paths.
+  observables:
+  - /_layouts/15/ 200
+  - MicrosoftSharePointTeamServices header
+- phase: initial-access
+  summary: Crafted request to ToolPane triggers insecure deserialization.
+  observables:
+  - POST to /_layouts/15/ToolPane.aspx
+  - ViewState anomalies
+- phase: execution
+  summary: Code runs as SharePoint app pool identity.
+  observables:
+  - w3wp.exe child process
+  - Outbound connections
+- phase: persistence
+  summary: Webshell in layouts dir or farm solution deployed.
+  observables:
+  - New .aspx in _layouts
+  - Solution deployment event
+- phase: impact
+  summary: Farm compromise, persistence via timer jobs.
+  observables:
+  - Timer job created
+  - Central Admin changes
+detection:
+  sigma_rules:
+  - SharePoint ToolPane Deserialization Attempt
+  - w3wp.exe Spawning Shell
+  - aspx File Written to _layouts
+  attack_techniques:
+  - T1190
+  - T1505.003
+  log_sources:
+  - IIS logs
+  - SharePoint ULS logs
+  - Windows Security log
+hardening:
+- Patch SharePoint
+- Enable AMSI
+- Restrict layouts write access
+mitigation:
+- WAF on ViewState
+- File integrity monitoring
+- Least-privilege app pool
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2020-1147
+- https://msrc.microsoft.com/update-guide/vulnerability/CVE-2020-1147
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.
