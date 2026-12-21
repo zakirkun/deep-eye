@@ -3,7 +3,7 @@
 All external pentest/defensive binaries run **only** inside this image. The host needs
 Docker; it never needs (or gets) any of these tools installed.
 
-- Image: `deep-eye/kali-tools:latest` (5.5 GB compressed layers, built from
+- Image: `deep-eye/kali-tools:latest` (~5.5 GB on-disk / ~1.4 GB compressed content, built from
   `docker/kali-tools/Dockerfile`, base `kalilinux/kali-rolling`)
 - Non-root user `10001`, read-only root, `--cap-drop ALL`, `no-new-privileges`,
   `--network none` for offline work, per-run tmpfs for `/tmp`, `/work`,
@@ -51,12 +51,15 @@ Network requirement is per tool (`needs_network`); offline tools run with
 | Package | CLI in image | Alias created |
 |---|---|---|
 | `httpx-toolkit` | `/usr/bin/httpx-toolkit` | `httpx` |
-| `testssl.sh` | `/usr/bin/testssl.sh` | `testssl` |
+| `testssl.sh` | `/usr/bin/testssl` | none needed (binary name is `testssl`) |
 | `certipy-ad` | `/usr/bin/certipy-ad` | `certipy` |
 | `sigma-cli` | `/usr/bin/sigma-cli` | `sigma` |
 | `responder` | `/usr/sbin/responder` | `Responder` |
-| `gddrescue` | `/usr/bin/dd_rescue` | binary recorded as `dd_rescue` |
-| `regripper` | `/usr/bin/regripper` | binary recorded as `regripper` |
+| `ddrescue` | `/usr/bin/dd_rescue` | binary recorded as `dd_rescue` |
+| `gddrescue` | `/usr/bin/ddrescue` | also installed; registry uses `dd_rescue` |
+| `libimage-exiftool-perl` | `/usr/bin/exiftool` | — |
+| `regripper` | `/usr/bin/regripper` | `rip.pl` is a legacy name; registry uses `regripper` |
+| `theharvester` | `/usr/bin/theHarvester` | registry name `theharvester`, binary `theHarvester` |
 
 `nmap` ships file capabilities (`cap_net_admin`, `cap_net_raw`) that make exec fail
 under `--cap-drop ALL`; the Dockerfile strips them so unprivileged connect scans work.
@@ -71,7 +74,8 @@ products are intentionally **not** included.
 ## Smoke test
 
 ```bash
-scripts/build-kali-tools.sh   # builds + runs category presence checks
+scripts/build-kali-tools.sh      # build + representative category smoke
+scripts/smoke-kali-tools.sh      # full 129-tool presence smoke (reads `deep-eye tools list`)
 ```
 
 Verified in the last build: all 129 registered binaries present, and version/help

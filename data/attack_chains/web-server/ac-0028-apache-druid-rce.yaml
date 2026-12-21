@@ -7,6 +7,7 @@ tech_stack:
   versions: "0.15.0-0.22.0"
 cve_ids:
 - CVE-2021-25646
+# Context only: Kafka Connect (a Druid ingestion dependency) issue, not a Druid CVE.
 - CVE-2023-25194
 prerequisites:
 - Druid console exposed without auth

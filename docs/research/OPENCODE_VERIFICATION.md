@@ -439,3 +439,82 @@ were corrected. Re-verified: fmt exit 0, clippy exit 0, `cargo test --workspace 
 143 passed / 0 failed, `cargo deny check` all ok, `cargo audit` no vulnerabilities,
 `catalog modules` 112 descriptors with 112 unique ids, `catalog skills` 35 ready / 2 degraded
 (`soc-triage`, `threat-intel` need an unconfigured MCP server).
+
+## Tools and attack chains verification
+
+- **Date:** 2026-12-21
+- **Branch:** `feat/rust-monorepo-agentic-core`, **HEAD:** `07f54d7` (`docs(readme): document 129 container tools and 135 attack chains`; earlier `a14fe79`)
+- **Tree:** clean apart from this appended report (the `README.md` tool/chain count edit was committed as `07f54d7` during the pass). No commits, no pushes, no production code, docker or Cargo changes.
+- **Scope:** independent verification of the 129-tool Kali registry, its docs, and the 135-chain attack-chain corpus. All cargo runs used `CARGO_TARGET_DIR=/var/tmp/de-t`.
+
+### Commands and exact results
+
+| # | Command | Exit | Result |
+|---|---------|------|--------|
+| 1 | `cargo fmt --all -- --check` | 0 | Clean, no diff |
+| 2 | `CARGO_TARGET_DIR=/var/tmp/de-t cargo clippy --workspace --all-targets --locked -- -D warnings` | 0 | `Finished dev profile`, zero warnings |
+| 3 | `CARGO_TARGET_DIR=/var/tmp/de-t cargo test --workspace --locked` | 0 | **159 passed, 0 failed, 0 ignored** across 24 `test result:` suites (16 with tests, 8 doc-test suites empty) |
+| 4 | `cargo deny check` | 0 | `advisories ok, bans ok, licenses ok, sources ok` |
+| 5 | `... vulndb chains` | 0 | **135 chains, 15 categories, `errors: []`** |
+| 6 | `... tools list` | 0 | **129 tools, all `runtime: docker-kali`, all `container_backed: true`** |
+| 7 | `... catalog skills` | 0 | 37 skills: 35 ready, 2 degraded (`soc-triage`, `threat-intel`, `mcp:deep-eye-mcp` unconfigured) |
+
+`vulndb chains` filters behave: `--category cloud` -> 13, `--cve CVE-2024-3400` -> `ac-0054-globalprotect-command-injection`, `--tech OpenResty` -> `ac-0024-openresty-lua-injection`.
+
+Test total rose from 143 to 159 with the new `attack_chains_tests` (9) and `tool_registry_tests`/`container_tests` additions; `cargo test -p deep-eye-engine --locked --test attack_chains_tests` = 9/9 pass.
+
+### Tool registry (129) vs `docs/KALI_DOCKER.md`
+
+- Registry totals per category match the doc table exactly: recon 20, web 24, network 7, active_directory 12, tls 6, cloud 1, supply_chain 2, forensics 21, malware 5, hardening 4, credentials 6, wireless 8, mobile 8, utility 5 = **129**. Name sets, order and categories are identical (0 discrepancies); `tools list` names equal the registry names (129 = 129).
+- `container.rs` declares exactly 129 `container_<name>` descriptors, one per registry entry, no extras or gaps.
+- Binaries inside `deep-eye/kali-tools:latest` under `--network none --cap-drop ALL --read-only --user 10001`: **129/129 present**; running every registered `version_args` gave **0 failures** (`FAILED=0`).
+- Doc image size "5.5 GB compressed layers": image is 5.53 GB disk / 1.43 GB content; wording is loose but the number matches disk usage.
+
+Doc/code mismatches found (not edited; reporting only):
+
+1. **`testssl` row is wrong and its symlink dangles.** The doc says package `testssl.sh` installs `/usr/bin/testssl.sh` and an alias `testssl` is created. In kali-rolling the package ships **`/usr/bin/testssl`** (no `testssl.sh` file), so `/usr/local/bin/testssl -> /usr/bin/testssl.sh` is a dangling symlink. `command -v testssl` still resolves via the real `/usr/bin/testssl`, so the tool works; the doc path and the Dockerfile `ln -s` are both inaccurate.
+2. **`gddrescue`/`ddrescue` packages are swapped in the doc.** `/usr/bin/dd_rescue` comes from package **`ddrescue`**; package **`gddrescue`** ships `/usr/bin/ddrescue`. The doc row says `gddrescue -> /usr/bin/dd_rescue`. Both packages are installed and both binaries exist, so the registry entry `ddrescue -> dd_rescue` resolves, but the doc's package attribution is inverted.
+3. **`theharvester` case is undocumented.** Registry name `theharvester` maps to binary `theHarvester` (real binary is `/usr/bin/theHarvester`); the alias table has no row for it. Cosmetic, binary present.
+4. **`scripts/smoke-kali-tools.sh` is referenced but does not exist.** `scripts/build-kali-tools.sh:18` and `docs/KALI_DOCKER.md` both point to it; only the inline representative-sample loop exists. The full-registry smoke claim is therefore not reproducible from the repo (verified independently here instead).
+5. `kinit` and `traceroute` are not literal files in `kali-rolling` Contents: they resolve through dpkg alternatives (`kinit -> kinit.mit`, `/usr/sbin/traceroute -> traceroute.db`). Both work in the image; no action needed, but a Contents-only audit will flag them.
+6. `regripper` alias-table row is identity (`regripper -> regripper`, not an alias). Harmless.
+
+### Attack chains (135) vs `docs/ATTACK_CHAINS.md`
+
+- **135 chains**, ids contiguous `ac-0001`..`ac-0135` with no gaps and no duplicates; every file's `category:` equals its directory; 15 categories, counts: web-framework 19, cloud 13, database 12, vpn-edge 11, ci-cd 10, container 10, web-server 10, collaboration 8, crypto-identity 8, network 8, ai-llm 6, desktop 6, supply-chain 6, mobile 4, recon 4.
+- Schema matches the doc and the Rust types (`category, cve_ids, detection, hardening, id, mitigation, name, prerequisites, references, safety, stages, tech_stack`).
+- Validation invariants hold over the whole corpus: `safety.weaponized == false` **135/135**; `authorization == "required"` **135/135**; every chain has >=1 `https://` reference (**204 refs, 199 unique, 0 non-https**); all stages use a documented `phase` (all 135 have recon/initial-access/execution/impact; persistence in 50, privilege-escalation 12, lateral-movement 8); all `attack_techniques` match `T####`/`T####.###`; **82 CVE refs across 62 chains**, all `CVE-YYYY-NNNN+`.
+- Loader `errors` is empty, and the corpus loads with `load_default()`; skills `knowledge: attack_chains:*` refs resolve (`apache-http-server`, `confluence-server`, `fortigate-ssl-vpn`, `spring-framework`, `jenkins` all appear as resolved, not missing).
+- No exploit payloads: the only `payload` hits are the `safety.notes` string "no payloads, exploit code or target data" and two sigma rule titles ("HTML Email Payload", "Operator Payload"). No shell commands, URLs to exploit kits, or CVE PoC links.
+
+Spot-check of 5 chains (NVD 2.0 API, live):
+
+| Chain | CVE(s) | Verdict |
+|---|---|---|
+| `ac-0018-citrix-adc-path-traversal` | CVE-2019-19781 | Correct: Citrix ADC/Gateway 10.5/11.1/12.0/12.1/13.0 path traversal. |
+| `ac-0049-fortinet-heap-overflow` | CVE-2022-42475 | Correct: FortiOS SSL-VPN heap overflow, versions 7.2.0-7.2.2/7.0.0-7.0.8/6.x match NVD. |
+| `ac-0054-globalprotect-command-injection` | CVE-2024-3400 | Correct: PAN-OS GlobalProtect arbitrary file creation / command injection. |
+| `ac-0019-exchange-proxylogon-proxyshell` | CVE-2021-26855/26857/27065/34473/34523/31207 | Correct: all six are the ProxyLogon/ProxyShell set. |
+| `ac-0053-sonicwall-ssl-vpn-sqli` | CVE-2019-7481, CVE-2021-20038 | **Mismatch.** CVE-2019-7481 is unauthenticated read access (path traversal, not SQLi); CVE-2021-20038 is a mod_cgi stack overflow. SonicWall's SRA SQLi is CVE-2021-20028. Title/name "SQL injection to credential theft" does not match the cited CVEs. |
+
+Broader check: every `(product, cve)` pair (82 unique) was resolved against NVD and compared by product tokens; **81/82 match** the cited product. The one borderline hit is `ac-0028-apache-druid-rce`, where CVE-2023-25194 is a Kafka Connect issue (relevant to Druid's Kafka ingestion, but the CPE names Kafka Connect, not Druid). CVE-2021-25646 in the same chain is a genuine Druid RCE.
+
+Reference URL plausibility: 12 randomly sampled reference URLs fetched -> **12/12 HTTP 200** (NVD, kubernetes.io, docs.aws.amazon.com, openresty.org, cwiki.apache.org, attack.mitre.org). Host distribution is 72 hosts, 82 NVD detail pages plus first-party vendor docs; no shorteners, no lookalike domains.
+
+### Python, secrets, live targets
+
+- `git ls-files | grep -c '\.py$'` = **0**; `find . -name '*.py'` outside `target/`/`.git` = **0**.
+- Secret grep (`AKIA`, `sk-`, `ovx_*`, PEM private keys) over changed files finds only documented placeholders/canaries (`AKIAIOSFODNN7EXAMPLE`, `ovx_...placeholder`, a truncated `-----BEGIN RSA PRIVATE KEY-----` header string used as a redaction test input).
+- No real-target scans: tests bind `127.0.0.1:0` mock servers; the chain corpus is static YAML; `vulndb chains` and `tools list` are offline (`--network none` for every container run in this pass).
+
+### Fixes made
+
+None. Nothing was clearly broken: fmt/clippy/test/deny all clean, 129/129 tools resolve, 135/135 chains validate.
+
+### Residual gaps
+
+- `ac-0053-sonicwall-ssl-vpn-sqli` cites the wrong CVEs for SQL injection (CVE-2021-20028 is the correct one); needs a corpus fix by the owner, not a verifier edit.
+- `ac-0028-apache-druid-rce` cites a Kafka Connect CVE; acceptable as context but not a Druid CVE.
+- `scripts/smoke-kali-tools.sh` is referenced but absent; the "full registry smoke" claim in `docs/KALI_DOCKER.md` is unbacked by the repo.
+- `docs/KALI_DOCKER.md` alias table: `testssl.sh` path wrong (binary is `/usr/bin/testssl`), `gddrescue`/`ddrescue` packages swapped, `theHarvester` case not listed. Registry and image both work regardless.
+- Dockerfile `/usr/local/bin/testssl -> /usr/bin/testssl.sh` symlink is dangling (harmless because `/usr/bin/testssl` exists).

@@ -37,10 +37,9 @@ RUN mkdir -p /output /work /wordlists /home/tooluser/.config /home/tooluser/.cac
     && chmod 0755 /output /work
 
 # Package/binary name mismatches (recorded in docs/KALI_DOCKER.md):
-#   httpx-toolkit -> httpx CLI, testssl.sh -> testssl, certipy-ad -> certipy,
+#   httpx-toolkit -> httpx CLI, testssl.sh already installs `testssl`, certipy-ad -> certipy,
 #   sigma-cli -> sigma, responder lives in /usr/sbin, gddrescue -> dd_rescue
 RUN ln -s /usr/bin/httpx-toolkit /usr/local/bin/httpx \
-    && ln -s /usr/bin/testssl.sh /usr/local/bin/testssl \
     && ln -s /usr/bin/certipy-ad /usr/local/bin/certipy \
     && ln -s /usr/bin/sigma-cli /usr/local/bin/sigma \
     && ln -s /sbin/responder /usr/local/bin/Responder

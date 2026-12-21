@@ -4,10 +4,10 @@ category: vpn-edge
 tech_stack:
 - product: SonicWall SRA/SMA
   vendor: SonicWall
-  versions: "SMA 100 series 8.x, SRA 8.x"
+  versions: "SRA 8.x (CVE-2021-20028); SMA 100 10.x (CVE-2019-7481)"
 cve_ids:
+- CVE-2021-20028
 - CVE-2019-7481
-- CVE-2021-20038
 prerequisites:
 - SMA/SRA appliance exposed
 - Unpatched firmware
@@ -18,12 +18,12 @@ stages:
   - /cgi-bin/welcome 200
   - SonicWall branding
 - phase: initial-access
-  summary: SQL injection in login parameters extracts session data.
+  summary: Blind SQL injection in the SRA web endpoint allows session/credential extraction (CVE-2021-20028).
   observables:
   - SQL syntax in POST body
   - 500 errors with DB traces
 - phase: execution
-  summary: Recovered credentials or stack overflow yields root access.
+  summary: Recovered VPN credentials are used for authenticated access; CVE-2019-7481 is a separate unauthenticated path-traversal/read issue on SMA 100.
   observables:
   - Successful admin login
   - Appliance shell
@@ -53,9 +53,9 @@ mitigation:
 - Geo-blocking
 - IDS signatures
 references:
+- https://nvd.nist.gov/vuln/detail/CVE-2021-20028
 - https://nvd.nist.gov/vuln/detail/CVE-2019-7481
-- https://nvd.nist.gov/vuln/detail/CVE-2021-20038
-- https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2021-0019
+- https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2021-0001
 safety:
   authorization: required
   weaponized: false
