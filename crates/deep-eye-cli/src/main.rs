@@ -295,6 +295,14 @@ enum VulndbAction {
         #[arg(long)]
         category: Option<String>,
     },
+    /// Export detected/external technologies as a CycloneDX 1.5 JSON SBOM
+    Inventory {
+        /// Path to technologies JSON (array or {"technologies":[...]})
+        input: PathBuf,
+        /// Output format (json)
+        #[arg(long, default_value = "json")]
+        format: String,
+    },
 }
 
 #[derive(clap::Args, Debug)]
@@ -1293,6 +1301,16 @@ fn cmd_vulndb(args: VulndbArgs) -> Result<()> {
                     "chains": chains,
                 }))?
             );
+        }
+        VulndbAction::Inventory { input, format } => {
+            if !format.eq_ignore_ascii_case("json") {
+                bail!("unsupported inventory format `{format}` (supported: json)");
+            }
+            let raw = std::fs::read_to_string(&input)
+                .with_context(|| format!("failed to read inventory input {}", input.display()))?;
+            let technologies = formats::cyclonedx::parse_inventory_json(&raw)
+                .with_context(|| format!("invalid inventory JSON in {}", input.display()))?;
+            println!("{}", formats::cyclonedx::build_cyclonedx(&technologies));
         }
     }
     Ok(())

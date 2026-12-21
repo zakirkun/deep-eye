@@ -1,6 +1,8 @@
 //! Export formats parity: html, json, pdf (minimal text PDF), sarif, junit, csv, xlsx (SpreadsheetML),
 //! plus diff renderer html/json/csv and report section helpers.
 
+pub mod cyclonedx;
+
 use crate::diff::ScanDiff;
 use crate::findings::Vuln;
 use serde_json::Value;
