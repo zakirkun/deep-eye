@@ -1,0 +1,18 @@
+{
+  "resultsPerPage": 2,
+  "startIndex": 2,
+  "totalResults": 3,
+  "format": "NVD_CVE",
+  "version": "2.0",
+  "vulnerabilities": [
+    {
+      "cve": {
+        "id": "CVE-2026-0012",
+        "published": "2026-12-19T00:00:00.000",
+        "lastModified": "2026-12-20T11:00:00.000",
+        "vulnStatus": "Analyzed",
+        "descriptions": [{"lang": "en", "value": "Paged fixture record three."}]
+      }
+    }
+  ]
+}

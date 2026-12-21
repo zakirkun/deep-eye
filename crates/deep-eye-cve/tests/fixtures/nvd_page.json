@@ -1,0 +1,120 @@
+{
+  "resultsPerPage": 2000,
+  "startIndex": 0,
+  "totalResults": 2,
+  "format": "NVD_CVE",
+  "version": "2.0",
+  "timestamp": "2026-12-21T00:00:00.000",
+  "vulnerabilities": [
+    {
+      "cve": {
+        "id": "CVE-2026-0001",
+        "sourceIdentifier": "cve@mitre.org",
+        "published": "2026-12-19T12:00:00.000",
+        "lastModified": "2026-12-20T12:00:00.000",
+        "vulnStatus": "Analyzed",
+        "descriptions": [
+          {"lang": "es", "value": "Vulnerabilidad de prueba en nginx."},
+          {"lang": "en", "value": "Fixture vulnerability in nginx before 1.25.4."}
+        ],
+        "metrics": {
+          "cvssMetricV31": [
+            {
+              "source": "nvd@nist.gov",
+              "type": "Primary",
+              "cvssData": {
+                "version": "3.1",
+                "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+                "baseScore": 7.5,
+                "baseSeverity": "HIGH"
+              }
+            }
+          ]
+        },
+        "weaknesses": [
+          {"source": "nvd@nist.gov", "type": "Primary", "description": [{"lang": "en", "value": "CWE-200"}]}
+        ],
+        "configurations": [
+          {
+            "nodes": [
+              {
+                "operator": "OR",
+                "cpeMatch": [
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:nginx:nginx:*:*:*:*:*:*:*:*",
+                    "versionEndExcluding": "1.25.4",
+                    "matchCriteriaId": "FIXTURE-1"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "references": [
+          {"url": "https://example.test/CVE-2026-0001", "source": "cve@mitre.org", "tags": ["Vendor Advisory"]}
+        ]
+      }
+    },
+    {
+      "cve": {
+        "id": "CVE-2026-0002",
+        "sourceIdentifier": "security@apache.org",
+        "published": "2026-12-18T08:00:00.000",
+        "lastModified": "2026-12-20T13:00:00.000",
+        "vulnStatus": "Analyzed",
+        "descriptions": [
+          {"lang": "en", "value": "Fixture vulnerability in Apache HTTP Server 2.4.x."}
+        ],
+        "metrics": {
+          "cvssMetricV40": [
+            {
+              "source": "security@apache.org",
+              "type": "Primary",
+              "cvssData": {
+                "version": "4.0",
+                "vectorString": "CVSS:4.0/AV:N/AC:L/AT:N/PR:N/UI:N/VC:H/VI:H/VA:H/SC:N/SI:N/SA:N",
+                "baseScore": 9.8,
+                "baseSeverity": "CRITICAL"
+              }
+            }
+          ]
+        },
+        "weaknesses": [
+          {"source": "security@apache.org", "type": "Primary", "description": [
+            {"lang": "en", "value": "CWE-79"},
+            {"lang": "en", "value": "CWE-89"},
+            {"lang": "en", "value": "NVD-CWE-noinfo"}
+          ]}
+        ],
+        "configurations": [
+          {
+            "nodes": [
+              {
+                "operator": "OR",
+                "cpeMatch": [
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:apache:http_server:*:*:*:*:*:*:*:*",
+                    "versionStartIncluding": "2.4.0",
+                    "versionEndIncluding": "2.4.58",
+                    "matchCriteriaId": "FIXTURE-2"
+                  },
+                  {
+                    "vulnerable": false,
+                    "criteria": "cpe:2.3:o:apache:http_server:*:*:*:*:*:*:*:*",
+                    "matchCriteriaId": "FIXTURE-3"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "references": [
+          {"url": "https://example.test/CVE-2026-0002", "source": "security@apache.org", "tags": ["Patch"]},
+          {"url": "https://example.test/advisory-2", "source": "security@apache.org", "tags": ["Vendor Advisory"]}
+        ]
+      }
+    }
+  ]
+}

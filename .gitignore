@@ -21,6 +21,8 @@ reports/
 *.html
 *.json
 !crates/deep-eye-engine/src/defense/fixtures/*.json
+!crates/deep-eye-cve/tests/fixtures/*
+!crates/deep-eye-cli/tests/fixtures/*
 .DS_Store
 .vscode/
 .idea/

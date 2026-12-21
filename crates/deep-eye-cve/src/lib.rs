@@ -5,6 +5,7 @@
 //! ingested feeds. No exploit payloads are stored.
 
 pub mod correlate;
+pub mod source;
 pub mod store;
 
 pub use correlate::{
