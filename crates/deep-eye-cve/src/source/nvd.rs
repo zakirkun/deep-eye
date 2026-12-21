@@ -301,7 +301,15 @@ fn ingest(
                 }
             }
             let per_page = page.results_per_page.max(1);
-            index = page.start_index.saturating_add(per_page);
+            let next = page.start_index.saturating_add(per_page);
+            // Guard against a fetcher that ignores `startIndex` (e.g. a single
+            // `--offline-fixture` file) or a server echoing the same page: without
+            // this the loop spins to MAX_PAGES and, with the real clock, sleeps the
+            // throttle interval on every iteration.
+            if next <= index {
+                break;
+            }
+            index = next;
             if page.vulnerabilities.is_empty() || index >= page.total_results || pages >= MAX_PAGES
             {
                 break;

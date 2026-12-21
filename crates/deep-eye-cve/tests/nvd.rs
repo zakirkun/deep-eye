@@ -458,6 +458,31 @@ fn pagination_ingests_every_page() {
     assert_eq!(w0, w1);
 }
 
+/// A fetcher that ignores `startIndex` (as `FileFetcher` does with a single
+/// `--offline-fixture` file) must not spin: the page cursor has to advance, or
+/// the loop stops after one page. Reads as a hang before the fix because the
+/// real clock slept the throttle interval on every iteration.
+#[test]
+fn non_advancing_fetcher_stops_after_one_page() {
+    let mut h = Harness::new(NOW_MS);
+    let fetcher = scripted(&[PAGE1, PAGE1, PAGE1]);
+    let summary = h.sync(&fetcher, 1);
+    // The fixture always reports `startIndex: 0`, so the cursor advances to 2 and
+    // the next iteration sees `next <= index` and stops. Two requests, not
+    // MAX_PAGES, and the third scripted response is never consumed.
+    assert_eq!(summary.records_in, 4, "expected exactly two replayed pages");
+    assert_eq!(
+        fetcher.requests().len(),
+        2,
+        "loop must stop once the page cursor stops advancing: {:?}",
+        fetcher
+            .requests()
+            .iter()
+            .map(|r| r.url.clone())
+            .collect::<Vec<_>>()
+    );
+}
+
 #[test]
 fn bad_json_fails_the_run_row() {
     let mut h = Harness::new(NOW_MS);
