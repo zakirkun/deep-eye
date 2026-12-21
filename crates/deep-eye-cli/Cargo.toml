@@ -17,6 +17,7 @@ deep-eye-ai = { path = "../deep-eye-ai" }
 deep-eye-tools = { path = "../deep-eye-tools" }
 deep-eye-mcp = { path = "../deep-eye-mcp" }
 deep-eye-skills = { path = "../deep-eye-skills" }
+deep-eye-cve = { path = "../deep-eye-cve" }
 serde.workspace = true
 serde_json.workspace = true
 anyhow.workspace = true

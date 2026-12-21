@@ -1,0 +1,59 @@
+{
+  "resultsPerPage": 2000,
+  "startIndex": 0,
+  "totalResults": 1,
+  "format": "NVD_CVE",
+  "version": "2.0",
+  "timestamp": "2026-12-21T00:00:00.000Z",
+  "vulnerabilities": [
+    {
+      "cve": {
+        "id": "CVE-2026-0001",
+        "sourceIdentifier": "cve@mitre.org",
+        "published": "2026-12-19T12:00:00.000",
+        "lastModified": "2026-12-20T12:00:00.000",
+        "vulnStatus": "Analyzed",
+        "descriptions": [
+          {"lang": "en", "value": "Fixture test vulnerability in nginx before 1.25.4."}
+        ],
+        "metrics": {
+          "cvssMetricV31": [
+            {
+              "source": "nvd@nist.gov",
+              "type": "Primary",
+              "cvssData": {
+                "version": "3.1",
+                "vectorString": "CVSS:3.1/AV:N/AC:L/PR:N/UI:N/S:U/C:H/I:N/A:N",
+                "baseScore": 7.5,
+                "baseSeverity": "HIGH"
+              }
+            }
+          ]
+        },
+        "weaknesses": [
+          {"source": "nvd@nist.gov", "type": "Primary", "description": [{"lang": "en", "value": "CWE-200"}]}
+        ],
+        "configurations": [
+          {
+            "nodes": [
+              {
+                "operator": "OR",
+                "cpeMatch": [
+                  {
+                    "vulnerable": true,
+                    "criteria": "cpe:2.3:a:nginx:nginx:*:*:*:*:*:*:*:*",
+                    "versionEndExcluding": "1.25.4",
+                    "matchCriteriaId": "FIXTURE-1"
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "references": [
+          {"url": "https://example.test/CVE-2026-0001", "source": "cve@mitre.org", "tags": ["Vendor Advisory"]}
+        ]
+      }
+    }
+  ]
+}

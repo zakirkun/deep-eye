@@ -79,19 +79,21 @@ Source: `docs/research/raw/04-cve-database.md`, `docs/research/raw/03-tech-corre
 - Files: `crates/deep-eye-cve/src/store/schema.sql` (new), `crates/deep-eye-cve/src/store/migrate.rs`.
 - Safety: DB is local; no target data columns.
 
-### B2 (P0) NVD 2.0 ingestion with incremental sync
+### B2 (P0) NVD 2.0 ingestion with incremental sync — **DONE**
 - Owner: `cve`. Dependencies: B1.
 - API: https://nvd.nist.gov/developers/vulnerabilities ; rate limits 5 req/30 s keyless, 50/30 s keyed, ~6 s spacing, `lastModStartDate` windows <= 120 days, no more than every 2 h https://nvd.nist.gov/developers/start-here ; terms https://nvd.nist.gov/developers/terms-of-use (required notice: "This product uses data from the NVD API but is not endorsed or certified by the NVD.").
 - Acceptance tests: fixture JSON page -> N rows upserted; second run with unchanged `lastMod` -> 0 upserts; ETag/304 -> `ingest_run.status='ok'`, 0 records; 120-day window split; throttle honored by injectable clock (no sleep in tests).
 - Files: `crates/deep-eye-cve/src/source/nvd.rs`, `scripts/update_cve_database.py` (keep working via compat views).
 - Safety: only global CVE data leaves the box.
+- Status: done (implemented on `feat/rust-monorepo-agentic-core`); CLI `deep-eye vulndb sync --source nvd` / `vulndb status`. Remaining: META sha256 validation (B6).
 
-### B3 (P0) KEV + EPSS daily ingest
+### B3 (P0) KEV + EPSS daily ingest — **DONE**
 - Owner: `cve`. Dependencies: B1.
 - KEV: https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json (CC0 https://www.cisa.gov/sites/default/files/licenses/kev/license.txt), key on `cveID` + `catalogVersion`.
 - EPSS: bulk CSV `https://epss.empiricalsecurity.com/epss_scores-current.csv.gz` (API is lookup-only: https://api.first.org/epss , docs https://www.first.org/epss/data); store `as_of`, `model_version`, only CVEs present locally.
 - Acceptance tests: KEV `kev=1` + `kev_date_added` set; EPSS row in `epss_history`; stale `as_of` surfaced, never silently reused; CSV gzip fixture parses.
 - Files: `crates/deep-eye-cve/src/source/kev.rs`, `src/source/epss.rs`.
+- Status: done (implemented on `feat/rust-monorepo-agentic-core`); CLI `deep-eye vulndb sync --source kev|epss` / `vulndb status`. Remaining: B3b CVE 5.x; EPSS CSV gzip validation in B6.
 
 ### B2b (P1) OSV + GHSA ingest
 - Owner: `cve`. Dependencies: B1, A6.

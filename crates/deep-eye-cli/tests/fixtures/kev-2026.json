@@ -1,0 +1,21 @@
+{
+  "title": "CISA Catalog of Known Exploited Vulnerabilities",
+  "catalogVersion": "2026.12.18",
+  "dateReleased": "2026-12-18T00:00:00Z",
+  "count": 1,
+  "vulnerabilities": [
+    {
+      "cveID": "CVE-2026-0001",
+      "vendorProject": "F5",
+      "product": "NGINX",
+      "vulnerabilityName": "Fixture vulnerability",
+      "dateAdded": "2026-12-18",
+      "shortDescription": "Fixture KEV entry.",
+      "requiredAction": "Apply updates.",
+      "dueDate": "2027-01-08",
+      "knownRansomwareCampaignUse": "Unknown",
+      "notes": "Fixture",
+      "cwes": ["CWE-200"]
+    }
+  ]
+}

@@ -26,7 +26,7 @@ Inventory source: `docs/parity/PYTHON_INVENTORY.md`.
 | `--setup`, `--setup-force` | global `--setup`; `onboard --force` | Implemented | Interactive TTY + non-interactive path |
 
 Extra Rust subcommands: `onboard`, `agent`, `mcp` (serve/servers/tools/call), `skills`
-(list/show), `config` (validate/show/providers), `vulndb` (seed/correlate/links), `scan`,
+(list/show), `config` (validate/show/providers), `vulndb` (seed/correlate/links/sync/status), `scan`,
 `tools` (list/version). MCP server mode exposed via `mcp serve` (stdio JSON-RPC 2.0).
 
 ## 2. Top-level config keys (46 in `config/config.example.yaml`)
@@ -56,7 +56,7 @@ Extra Rust subcommands: `onboard`, `agent`, `mcp` (serve/servers/tools/call), `s
 | `jwt_deep` | `checks/feature/web.rs` `check_jwt_deep` | Implemented |
 | `stored_xss` | `checks/feature/web.rs` `check_stored_xss` | Implemented |
 | `compliance` | `compliance/mod.rs` (PCI-DSS/SOC2/ISO27001 embedded maps) | Implemented |
-| `rag` | offline CVE seed correlation + `cve/mod.rs`; TF-IDF replaced by offline correlate | Partial (no full NVD ingest yet; schema+correlate in core) |
+| `rag` | offline CVE seed correlation + `cve/mod.rs`; TF-IDF replaced by offline correlate; `deep-eye-cve` SQLite catalog with NVD 2.0 / CISA KEV / FIRST EPSS ingest (`deep-eye vulndb sync|status`) | Partial (NVD/KEV/EPSS ingest done; OSV/GHSA, CVE 5.x, exploit index, FTS5 query pending) |
 | `ai_triage` | `ai/mod.rs` `triage_vulnerabilities` | Implemented |
 | `bug_bounty` | `ai/mod.rs` `generate_bounty_reports` | Implemented |
 | `captcha` | `pipeline/mod.rs` `detect_captcha` + engine skip | Implemented |

@@ -30,6 +30,10 @@ deep-eye skills list
 deep-eye config providers
 deep-eye tools list
 deep-eye vulndb seed
+# Global CVE catalog (SQLite, default data/cve_catalog.db)
+deep-eye vulndb sync --source nvd --days 30            # nvd | kev | epss | all
+deep-eye vulndb sync --source all --offline-fixture path/to/page.json
+deep-eye vulndb status --catalog data/cve_catalog.db
 ```
 
 ## Kali tool container

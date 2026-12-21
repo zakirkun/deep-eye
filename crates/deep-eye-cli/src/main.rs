@@ -303,6 +303,35 @@ enum VulndbAction {
         #[arg(long, default_value = "json")]
         format: String,
     },
+    /// Sync global CVE feeds (NVD 2.0, CISA KEV, FIRST EPSS) into the local catalog
+    Sync {
+        /// Source to sync (nvd, kev, epss, or all in that order)
+        #[arg(long, value_enum)]
+        source: VulndbSource,
+        /// Lookback window in days (NVD lastModStartDate, clamped to <= 120)
+        #[arg(long, default_value_t = 120)]
+        days: u32,
+        /// Read a recorded payload from PATH instead of the network (offline tests)
+        #[arg(long)]
+        offline_fixture: Option<PathBuf>,
+        /// SQLite catalog path
+        #[arg(long, default_value = "data/cve_catalog.db")]
+        catalog: PathBuf,
+    },
+    /// Show per-source catalog status as JSON
+    Status {
+        /// SQLite catalog path
+        #[arg(long, default_value = "data/cve_catalog.db")]
+        catalog: PathBuf,
+    },
+}
+
+#[derive(Clone, Copy, Debug, clap::ValueEnum)]
+enum VulndbSource {
+    Nvd,
+    Kev,
+    Epss,
+    All,
 }
 
 #[derive(clap::Args, Debug)]
@@ -1311,6 +1340,107 @@ fn cmd_vulndb(args: VulndbArgs) -> Result<()> {
             let technologies = formats::cyclonedx::parse_inventory_json(&raw)
                 .with_context(|| format!("invalid inventory JSON in {}", input.display()))?;
             println!("{}", formats::cyclonedx::build_cyclonedx(&technologies));
+        }
+        VulndbAction::Sync {
+            source,
+            days,
+            offline_fixture,
+            catalog,
+        } => cmd_vulndb_sync(source, days, offline_fixture.as_deref(), &catalog)?,
+        VulndbAction::Status { catalog } => cmd_vulndb_status(&catalog)?,
+    }
+    Ok(())
+}
+
+fn cmd_vulndb_sync(
+    source: VulndbSource,
+    days: u32,
+    offline_fixture: Option<&Path>,
+    catalog: &Path,
+) -> Result<()> {
+    use deep_eye_cve::source::{
+        self, Fetcher, FileFetcher, HttpFetcher, Source, SyncOptions, SystemClock, Throttle,
+    };
+    if let Some(parent) = catalog.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("failed to create catalog dir {}", parent.display()))?;
+        }
+    }
+    let conn = deep_eye_cve::open(catalog)
+        .map_err(|e| anyhow::anyhow!("failed to open catalog {}: {e}", catalog.display()))?;
+    let has_key = std::env::var("NVD_API_KEY")
+        .map(|v| !v.is_empty())
+        .unwrap_or(false);
+    let file_fetcher;
+    let http_fetcher;
+    let fetcher: &dyn Fetcher = if let Some(path) = offline_fixture {
+        file_fetcher = FileFetcher::new(path);
+        &file_fetcher
+    } else {
+        http_fetcher = HttpFetcher::new(std::env::var("NVD_API_KEY").ok())
+            .map_err(|e| anyhow::anyhow!("failed to build HTTP fetcher: {e}"))?;
+        &http_fetcher
+    };
+    let clock = SystemClock;
+    let mut throttle = Throttle::nvd(has_key);
+    let selected: Vec<&dyn Source> = source::ALL
+        .iter()
+        .copied()
+        .filter(|src| match source {
+            VulndbSource::All => true,
+            VulndbSource::Nvd => src.id() == "nvd",
+            VulndbSource::Kev => src.id() == "kev",
+            VulndbSource::Epss => src.id() == "epss",
+        })
+        .collect();
+    let mut out = Vec::new();
+    let mut failed = Vec::new();
+    for src in &selected {
+        let mut opts = SyncOptions {
+            fetcher,
+            clock: &clock,
+            throttle: &mut throttle,
+            days,
+        };
+        match src.sync(&conn, &mut opts) {
+            Ok(summary) => {
+                let mut v = serde_json::to_value(&summary)?;
+                v["attribution"] = serde_json::json!(src.attribution());
+                out.push(v);
+            }
+            Err(err) => {
+                eprintln!("{}: sync failed: {err}", src.id());
+                failed.push(format!("{}: {err}", src.id()));
+            }
+        }
+    }
+    println!("{}", serde_json::to_string_pretty(&out)?);
+    for src in &selected {
+        eprintln!("{}", src.attribution());
+    }
+    if !failed.is_empty() {
+        bail!("vulndb sync failed: {}", failed.join("; "));
+    }
+    Ok(())
+}
+
+fn cmd_vulndb_status(catalog: &Path) -> Result<()> {
+    use deep_eye_cve::source::{self, Clock, SystemClock};
+    if let Some(parent) = catalog.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)
+                .with_context(|| format!("failed to create catalog dir {}", parent.display()))?;
+        }
+    }
+    let conn = deep_eye_cve::open(catalog)
+        .map_err(|e| anyhow::anyhow!("failed to open catalog {}: {e}", catalog.display()))?;
+    let rows = source::status(&conn, SystemClock.now_ms())
+        .map_err(|e| anyhow::anyhow!("failed to read catalog status: {e}"))?;
+    println!("{}", serde_json::to_string_pretty(&rows)?);
+    for row in &rows {
+        if let Some(attr) = &row.attribution {
+            eprintln!("{attr}");
         }
     }
     Ok(())
