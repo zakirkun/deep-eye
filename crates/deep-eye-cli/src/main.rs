@@ -790,16 +790,11 @@ fn cmd_onboard(path: &Path, args: OnboardArgs) -> Result<()> {
             };
             post_setup_docker(&outcome, true);
         } else if interactive && !args.no_docker {
-            let names: Vec<String> = deep_eye_tools::container::DEFAULT_CONTAINERS
-                .iter()
-                .map(|s| s.to_string())
-                .collect();
-            let status = deep_eye_tools::container::docker_status(
-                &deep_eye_tools::container::docker_bin(),
-                &cfg.tools.container.image,
-                &names,
-            );
-            print_docker_status(&status, &cfg.redactor(&env_lookup));
+            let redactor = cfg.redactor(&env_lookup);
+            let status = ensure_docker_tools(&cfg.tools.container.image, |line| {
+                println!("{}", redactor.redact(line));
+            });
+            print_docker_status(&status, &redactor);
         }
         return Ok(());
     }
@@ -1167,6 +1162,167 @@ fn print_docker_status(
     }
 }
 
+const KALI_DOCKERFILE: &str = include_str!("../../../docker/kali-tools/Dockerfile");
+const TOOLS_CONTAINER: &str = "deep-eye-kali-tools";
+
+fn build_kali_image(bin: &Path, image: &str) -> std::result::Result<(), String> {
+    let dir = std::env::temp_dir().join(format!(
+        "deep-eye-kali-build-{}",
+        uuid::Uuid::new_v4().simple()
+    ));
+    std::fs::create_dir_all(&dir).map_err(|e| format!("create temp build dir: {e}"))?;
+    let dockerfile = dir.join("Dockerfile");
+    let result = (|| -> std::result::Result<(), String> {
+        std::fs::write(&dockerfile, KALI_DOCKERFILE)
+            .map_err(|e| format!("write Dockerfile: {e}"))?;
+        let args = vec![
+            "build".to_string(),
+            "-t".to_string(),
+            image.to_string(),
+            "-f".to_string(),
+            dockerfile.to_string_lossy().into_owned(),
+            dir.to_string_lossy().into_owned(),
+        ];
+        let out = deep_eye_tools::container::run_docker_command(
+            bin,
+            &args,
+            &BTreeMap::new(),
+            Duration::from_secs(1800),
+        )?;
+        if out.success() {
+            return Ok(());
+        }
+        let raw = if !out.stderr.trim().is_empty() {
+            &out.stderr
+        } else {
+            &out.stdout
+        };
+        let line = raw
+            .lines()
+            .map(str::trim)
+            .rev()
+            .find(|l| !l.is_empty())
+            .unwrap_or("docker build failed");
+        Err(line.chars().take(300).collect())
+    })();
+    let _ = std::fs::remove_dir_all(&dir);
+    result
+}
+
+fn start_tools_container(
+    bin: &Path,
+    image: &str,
+    container_status: &str,
+) -> std::result::Result<(), String> {
+    let args: Vec<String> = if container_status == "not_found" {
+        [
+            "run",
+            "-d",
+            "--name",
+            TOOLS_CONTAINER,
+            "--network",
+            "none",
+            "--cap-drop",
+            "ALL",
+            "--security-opt",
+            "no-new-privileges:true",
+            "--read-only",
+            "--pids-limit",
+            "128",
+            "--memory",
+            "512m",
+            "--cpus",
+            "1.0",
+            "--user",
+            "10001:10001",
+            "--tmpfs",
+            "/tmp:rw,noexec,nosuid,nodev,size=64m",
+            "--tmpfs",
+            "/work:rw,noexec,nosuid,nodev,size=64m",
+            "--tmpfs",
+            "/home/tooluser:rw,noexec,nosuid,nodev,size=32m,mode=1777,uid=10001,gid=10001",
+            "--tmpfs",
+            "/home/tooluser/.config:rw,noexec,nosuid,nodev,size=16m,mode=1777,uid=10001,gid=10001",
+            image,
+            "sleep",
+            "infinity",
+        ]
+        .into_iter()
+        .map(str::to_string)
+        .collect()
+    } else {
+        vec!["start".to_string(), TOOLS_CONTAINER.to_string()]
+    };
+    let out = deep_eye_tools::container::run_docker_command(
+        bin,
+        &args,
+        &BTreeMap::new(),
+        Duration::from_secs(60),
+    )?;
+    if out.success() {
+        return Ok(());
+    }
+    let raw = if !out.stderr.trim().is_empty() {
+        &out.stderr
+    } else {
+        &out.stdout
+    };
+    let line = raw
+        .lines()
+        .map(str::trim)
+        .find(|l| !l.is_empty())
+        .unwrap_or("docker container start failed");
+    Err(line.chars().take(300).collect())
+}
+
+/// Check Docker, build the Kali image when missing, and start the tools container.
+pub(crate) fn ensure_docker_tools(
+    image: &str,
+    mut progress: impl FnMut(&str),
+) -> deep_eye_tools::container::DockerStatus {
+    let bin = deep_eye_tools::container::docker_bin();
+    let names: Vec<String> = deep_eye_tools::container::DEFAULT_CONTAINERS
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let mut status = deep_eye_tools::container::docker_status(&bin, image, &names);
+    if !status.cli_available || !status.daemon_running {
+        return status;
+    }
+    if status.image_present == Some(false) {
+        progress(&format!(
+            "Docker image {image} missing; building automatically (first build may take several minutes)..."
+        ));
+        match build_kali_image(&bin, image) {
+            Ok(()) => progress(&format!("Docker image {image}: built")),
+            Err(err) => progress(&format!(
+                "warning: automatic Docker image build failed: {err}"
+            )),
+        }
+        status = deep_eye_tools::container::docker_status(&bin, image, &names);
+    }
+    if status.image_present == Some(true) {
+        let stopped = status
+            .containers
+            .iter()
+            .find(|c| c.name == TOOLS_CONTAINER && !c.running)
+            .cloned();
+        if let Some(container) = stopped {
+            progress(&format!(
+                "Docker container {TOOLS_CONTAINER} not running; starting..."
+            ));
+            match start_tools_container(&bin, image, &container.status) {
+                Ok(()) => progress(&format!("Docker container {TOOLS_CONTAINER}: started")),
+                Err(err) => progress(&format!(
+                    "warning: Docker container {TOOLS_CONTAINER} start failed: {err}"
+                )),
+            }
+            status = deep_eye_tools::container::docker_status(&bin, image, &names);
+        }
+    }
+    status
+}
+
 fn post_setup_docker(outcome: &OnboardOutcome, start_compose: bool) {
     let cfg = &outcome.cfg;
     let mut redactor = cfg.redactor(&env_lookup);
@@ -1234,11 +1390,9 @@ fn post_setup_docker(outcome: &OnboardOutcome, start_compose: bool) {
             }
         }
     }
-    let names: Vec<String> = deep_eye_tools::container::DEFAULT_CONTAINERS
-        .iter()
-        .map(|s| s.to_string())
-        .collect();
-    let status = deep_eye_tools::container::docker_status(&bin, &cfg.tools.container.image, &names);
+    let status = ensure_docker_tools(&cfg.tools.container.image, |line| {
+        println!("{}", redactor.redact(line));
+    });
     print_docker_status(&status, &redactor);
 }
 

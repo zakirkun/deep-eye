@@ -215,6 +215,80 @@ esac
     assert_eq!(body["containers"][0]["running"], true);
 }
 
+#[cfg(unix)]
+#[test]
+fn onboard_auto_builds_image_and_starts_tools_container() {
+    use std::os::unix::fs::PermissionsExt;
+    let dir = TempDir::new().unwrap();
+    let cfg = dir.path().join("config/config.yaml");
+    let compose = dir.path().join("compose.yml");
+    std::fs::write(&compose, "services: {}\n").unwrap();
+    let record = dir.path().join("docker-args.txt");
+    let built = dir.path().join("image-built");
+    let started = dir.path().join("container-started");
+    let fake = dir.path().join("fake-docker.sh");
+    std::fs::write(
+        &fake,
+        r#"#!/bin/sh
+if [ -n "$FAKE_DOCKER_RECORD" ]; then printf '%s\n' "$*" >> "$FAKE_DOCKER_RECORD"; fi
+case "$1" in
+  --version) echo "Docker version 27.0.0, build fake" ;;
+  info) echo "27.0.0" ;;
+  image) if [ -f "$FAKE_IMAGE_MARKER" ]; then echo "sha256:fake"; else exit 1; fi ;;
+  inspect) if [ -f "$FAKE_CONTAINER_MARKER" ]; then echo "true|running"; else exit 1; fi ;;
+  build) touch "$FAKE_IMAGE_MARKER"; echo "built" ;;
+  run) touch "$FAKE_CONTAINER_MARKER"; echo "containerid" ;;
+  start) touch "$FAKE_CONTAINER_MARKER"; echo "containerid" ;;
+  compose) echo "compose ok" ;;
+  *) exit 0 ;;
+esac
+"#,
+    )
+    .unwrap();
+    std::fs::set_permissions(&fake, std::fs::Permissions::from_mode(0o755)).unwrap();
+    let out = Command::new(bin())
+        .args([
+            "--config",
+            cfg.to_str().unwrap(),
+            "onboard",
+            "--non-interactive",
+            "--start-docker",
+        ])
+        .env_remove("ORVEX_API_KEY")
+        .env_remove("SEARXNG_SECRET")
+        .env("DEEP_EYE_DOCKER_BIN", &fake)
+        .env("DEEP_EYE_SEARXNG_COMPOSE", &compose)
+        .env("FAKE_DOCKER_RECORD", &record)
+        .env("FAKE_IMAGE_MARKER", &built)
+        .env("FAKE_CONTAINER_MARKER", &started)
+        .output()
+        .unwrap();
+    assert!(
+        out.status.success(),
+        "stdout={} stderr={}",
+        String::from_utf8_lossy(&out.stdout),
+        String::from_utf8_lossy(&out.stderr)
+    );
+    let calls = std::fs::read_to_string(&record).unwrap();
+    assert!(
+        calls.contains("build -t deep-eye/kali-tools:latest"),
+        "image build not invoked: {calls}"
+    );
+    assert!(
+        calls.contains("run -d --name deep-eye-kali-tools"),
+        "tools container not started: {calls}"
+    );
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(
+        stdout.contains("Docker image deep-eye/kali-tools:latest: built"),
+        "{stdout}"
+    );
+    assert!(
+        stdout.contains("Container deep-eye-kali-tools: running (running)"),
+        "{stdout}"
+    );
+}
+
 #[test]
 fn skills_list_prints_repo_skills() {
     let dir = TempDir::new().unwrap();

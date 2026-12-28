@@ -16,9 +16,10 @@ deep-eye onboard --caido-url http://127.0.0.1:8080 --caido-token "$CAIDO_ACCESS_
   --env TOOL_API_KEY=... --start-docker
 ```
 `--start-docker` runs `docker compose -f docker/searxng/docker-compose.yml up -d`
-(using the generated/prompted `SEARXNG_SECRET`) and then checks Docker CLI/daemon,
-the Kali image and container status. `--no-docker` skips the check/start. Docker
-failures are warnings, never fatal. Check anytime with:
+(using the generated/prompted `SEARXNG_SECRET`), then checks Docker CLI/daemon,
+builds the Kali image automatically when missing, starts the `deep-eye-kali-tools`
+container when stopped, and reports status. `--no-docker` skips the check/start/build.
+Docker failures are warnings, never fatal. Check anytime with:
 ```bash
 deep-eye tools status [--container NAME ...]   # JSON
 ```

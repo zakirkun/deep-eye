@@ -25,7 +25,9 @@ deep-eye tools status                # JSON: CLI, daemon, image, container state
 deep-eye onboard --start-docker      # start bundled SearXNG, then show status
 ```
 Status probes never make onboarding fail; missing Docker/daemon/image are
-reported as warnings. `DEEP_EYE_DOCKER_BIN` overrides the Docker binary (used by
+reported as warnings. Onboarding and the interactive console automatically build
+the Kali image when it is missing and start the `deep-eye-kali-tools` container
+when it is not running. `DEEP_EYE_DOCKER_BIN` overrides the Docker binary (used by
 offline tests with a fake script). Container variables can be set during
 onboarding with `--env KEY=VALUE` (stored in `.env`, referenced in YAML as
 `${KEY}`).
