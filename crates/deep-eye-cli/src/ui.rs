@@ -1492,7 +1492,7 @@ fn draw_agents(f: &mut Frame, app: &mut App, area: Rect) {
                 format!(
                     " {} {} ",
                     short_id(&a.id),
-                    a.running().then_some("●").unwrap_or("○")
+                    if a.running() { "●" } else { "○" }
                 ),
                 status_style(&a.status),
             )
@@ -1507,7 +1507,7 @@ fn draw_agents(f: &mut Frame, app: &mut App, area: Rect) {
     let parent = agent
         .parent
         .as_deref()
-        .map(|p| short_id(p))
+        .map(short_id)
         .unwrap_or_else(|| "root".into());
     let elapsed = agent
         .finished
