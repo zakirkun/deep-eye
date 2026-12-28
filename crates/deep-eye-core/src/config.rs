@@ -222,6 +222,97 @@ pub struct AppConfig {
     pub skill_directories: Vec<String>,
     #[serde(default)]
     pub mcp_servers: Vec<McpServerConfig>,
+    #[serde(default)]
+    pub search: SearchConfig,
+    #[serde(default)]
+    pub tools: ToolsConfig,
+}
+
+/// Runtime settings for the container-backed external tools.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ToolsConfig {
+    #[serde(default = "default_tools_runtime")]
+    pub runtime: String,
+    #[serde(default)]
+    pub container: ContainerToolsConfig,
+}
+
+fn default_tools_runtime() -> String {
+    "docker-kali".to_string()
+}
+
+impl Default for ToolsConfig {
+    fn default() -> Self {
+        Self {
+            runtime: default_tools_runtime(),
+            container: ContainerToolsConfig::default(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ContainerToolsConfig {
+    #[serde(default = "default_container_image")]
+    pub image: String,
+    #[serde(default = "default_container_network")]
+    pub network: String,
+    #[serde(default = "default_container_memory")]
+    pub memory: String,
+    #[serde(default = "default_container_cpus")]
+    pub cpus: String,
+    #[serde(default = "default_container_pids")]
+    pub pids_limit: u32,
+    #[serde(default = "default_container_timeout")]
+    pub timeout_secs: u64,
+    #[serde(default = "default_container_output_cap")]
+    pub output_cap_bytes: usize,
+    #[serde(default)]
+    pub env: BTreeMap<String, String>,
+}
+
+fn default_container_image() -> String {
+    "deep-eye/kali-tools:latest".to_string()
+}
+fn default_container_network() -> String {
+    "bridge".to_string()
+}
+fn default_container_memory() -> String {
+    "512m".to_string()
+}
+fn default_container_cpus() -> String {
+    "1.0".to_string()
+}
+fn default_container_pids() -> u32 {
+    128
+}
+fn default_container_timeout() -> u64 {
+    600
+}
+fn default_container_output_cap() -> usize {
+    262_144
+}
+
+impl Default for ContainerToolsConfig {
+    fn default() -> Self {
+        Self {
+            image: default_container_image(),
+            network: default_container_network(),
+            memory: default_container_memory(),
+            cpus: default_container_cpus(),
+            pids_limit: default_container_pids(),
+            timeout_secs: default_container_timeout(),
+            output_cap_bytes: default_container_output_cap(),
+            env: BTreeMap::new(),
+        }
+    }
+}
+
+/// Optional search backend settings (SearXNG JSON API).
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+pub struct SearchConfig {
+    /// Base URL of a SearXNG instance with `search.formats` including `json`.
+    #[serde(default)]
+    pub searxng_url: Option<String>,
 }
 
 impl Default for AppConfig {
@@ -242,6 +333,8 @@ impl Default for AppConfig {
             brain_path: None,
             skill_directories: vec![".agents/skills".to_string()],
             mcp_servers: Vec::new(),
+            search: SearchConfig::default(),
+            tools: ToolsConfig::default(),
         }
     }
 }
@@ -415,6 +508,32 @@ impl AppConfig {
                 "scanner.default_threads must be 1-50".into(),
             ));
         }
+        if !matches!(self.tools.container.network.as_str(), "none" | "bridge") {
+            return Err(ConfigError::Invalid(
+                "tools.container.network must be none or bridge (host is forbidden)".into(),
+            ));
+        }
+        if self.tools.container.pids_limit == 0 {
+            return Err(ConfigError::Invalid(
+                "tools.container.pids_limit must be > 0".into(),
+            ));
+        }
+        if let Some(url) = self
+            .search
+            .searxng_url
+            .as_deref()
+            .map(str::trim)
+            .filter(|u| !u.is_empty())
+        {
+            let parsed = url::Url::parse(url).map_err(|e| {
+                ConfigError::Invalid(format!("search.searxng_url {url:?} is invalid: {e}"))
+            })?;
+            if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+                return Err(ConfigError::Invalid(
+                    "search.searxng_url must be an http(s) URL with a host".into(),
+                ));
+            }
+        }
         Ok(())
     }
 
@@ -434,6 +553,32 @@ impl AppConfig {
             if let Some(k) = &p.api_key {
                 r.register(k);
             }
+        }
+        for key in ["CAIDO_ACCESS_TOKEN", "SEARXNG_SECRET"] {
+            if let Some(v) = env(key) {
+                if !v.trim().is_empty() {
+                    r.register(v.trim());
+                }
+            }
+        }
+        let mut register_secret_env = |k: &str, v: &str| {
+            let lower = k.to_ascii_lowercase();
+            if !v.contains("${")
+                && (lower.contains("token")
+                    || lower.contains("key")
+                    || lower.contains("secret")
+                    || lower.contains("password"))
+            {
+                r.register(v);
+            }
+        };
+        for server in &self.mcp_servers {
+            for (k, v) in &server.env {
+                register_secret_env(k, v);
+            }
+        }
+        for (k, v) in &self.tools.container.env {
+            register_secret_env(k, v);
         }
         r
     }
@@ -524,6 +669,8 @@ pub fn build_onboarding_config(model: &str, base_url: &str, scope_hosts: Vec<Str
         brain_path: Some("data/brain.db".to_string()),
         skill_directories: vec![".agents/skills".to_string()],
         mcp_servers: Vec::new(),
+        search: SearchConfig::default(),
+        tools: ToolsConfig::default(),
     }
 }
 
@@ -630,5 +777,28 @@ scope:
     fn env_default_syntax() {
         let out = expand_env_in_str("${MISSING:-fallback}", &env_none);
         assert_eq!(out, "fallback");
+    }
+
+    #[test]
+    fn validates_searxng_url_scheme() {
+        let ok = r#"
+ai_providers:
+  orvex:
+    enabled: true
+    api_key_env: "ORVEX_API_KEY"
+search:
+  searxng_url: "http://127.0.0.1:8888/"
+"#;
+        AppConfig::load_from_str(ok, &env_orvex).unwrap();
+        let bad = r#"
+ai_providers:
+  orvex:
+    enabled: true
+    api_key_env: "ORVEX_API_KEY"
+search:
+  searxng_url: "ftp://127.0.0.1/"
+"#;
+        let err = AppConfig::load_from_str(bad, &env_orvex).unwrap_err();
+        assert!(err.to_string().contains("search.searxng_url"));
     }
 }

@@ -5,34 +5,47 @@ All notable changes to Deep Eye will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [1.5.0] - 2026-12-28 (Kagura)
 
 ### Added
 
-#### Release pipeline (cross-platform)
-- `.github/workflows/release.yml` — tag-triggered builds of `deep-eye` for
-  `x86_64`/`aarch64` × `unknown-linux-gnu`, `apple-darwin`, `pc-windows-msvc`
-  (aarch64 Linux cross-compiled with `gcc-aarch64-linux-gnu`), packaged as
-  `tar.gz`/`zip`, with per-asset `.sha256` and a combined `SHA256SUMS`.
-- `scripts/install.sh` — POSIX installer for Linux/macOS: arch detection,
-  checksum verification, `DEEP_EYE_VERSION`/`DEEP_EYE_PREFIX`/`DEEP_EYE_BASE_URL`
-  overrides, PATH hint.
-- `scripts/install.ps1` — Windows installer: architecture detection, checksum
-  verification, per-user PATH update.
-
-#### Technology detection (backlog A2)
-- `crates/deep-eye-tools/src/tech_detect.rs` — header-based product/version
-  detection returning `Detection { tech, evidence }` normalized through
-  `deep_eye_core::tech`; version-less matches carry reduced confidence
-  (`UNVERSIONED_SCALE`). Exposed as the host tool `tech_detect` and reused by
-  recon via `detect_technologies_detailed`.
+- Rust workspace rewrite with nine crates: scanner engine, checks, crawl/OpenAPI
+  pipeline, reports (html, pdf, json, sarif, junit, csv, xlsx), diff/retest modes,
+  and legacy-compatible CLI flags.
+- Agent core: tool registry with scope policy and audit log, MCP stdio client/server,
+  skill loader with readiness validation, cross-session brain, bounded sub-agent
+  delegation (`spawn` action, depth 2, 4 steps per child), and local settings prompt.
+- Catalog and defense modules: auto-registered module inventory, header/CSP, TLS,
+  misconfiguration, forensic parsers, offline threat intel, hardening checklists and
+  ATT&CK/Sigma/D3FEND/compliance mappings.
+- CVE catalog (`deep-eye-cve`): SQLite storage, NVD 2.0 incremental sync, CISA KEV
+  and FIRST EPSS ingest, provenance, and CycloneDX 1.5 inventory export.
+- Container toolset: 190 containers-only tools in the Kali Rolling image, including
+  SecLists, OWASP ZAP, SpiderFoot, `semgrep-mcp` and `mcp-nmap-server`; Docker status
+  probes and `tools status` JSON output.
+- Attack-chain knowledge base: 150 validated chains, `vulndb chains` filtering by
+  tech/CVE/category/port, and port-to-service/technology correlation.
+- Skills: 27 `SKILL.md` workflows plus legacy playbooks.
+- Integrations: Caido HTTP proxy for engine scans and agent HTTP tools, optional
+  SearXNG JSON search with bundled compose, onboarding flags for integrations, and
+  `.env` loading with secret redaction.
+- Release pipeline (cross-platform): tag-triggered builds for
+  `x86_64`/`aarch64` x `unknown-linux-gnu`, `apple-darwin`, `pc-windows-msvc`,
+  packaged as `tar.gz`/`zip` with per-asset `.sha256`, combined `SHA256SUMS`, and
+  `install.sh`/`install.ps1` uploads.
+- Technology detection: header product/version parsing and embedded favicon map.
 
 ### Changed
-- CI `test` job now runs on ubuntu, macOS and Windows.
-- `deny.toml` graph covers six release triples (adds `aarch64-pc-windows-msvc`,
-  `aarch64-apple-darwin`).
-- `deep-eye-engine` depends on `deep-eye-tools`; recon header detection now
-  delegates to it, keeping report labels version-free for compatibility.
+- CI `test` job runs on Ubuntu, macOS and Windows; release builds cover six targets.
+- `deny.toml` graph covers all six release triples.
+- `deep-eye-engine` header technology detection delegates to `deep-eye-tools`.
+- Onboarding writes secrets to `.env` and supports `--start-docker` for SearXNG.
+
+### Security
+- Provider API keys for the default provider are restricted to the canonical
+  endpoint; redirects cannot forward bearer tokens.
+- `SecretRedactor` debug output hides secret values.
+- Proxy URLs require http/https and fail closed for unsupported schemes.
 
 ## [1.4] - Hanzou Development
 

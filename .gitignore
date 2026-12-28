@@ -23,6 +23,7 @@ reports/
 !crates/deep-eye-engine/src/defense/fixtures/*.json
 !crates/deep-eye-cve/tests/fixtures/*
 !crates/deep-eye-cli/tests/fixtures/*
+!data/tech_favicon_map.json
 .DS_Store
 .vscode/
 .idea/

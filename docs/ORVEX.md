@@ -39,8 +39,8 @@ redactor before logging or reporting.
 
 ## Behaviour
 
-- Base URL is configurable; default is `https://api.orvex.id/v1` (documented API
-  endpoint for `https://orvex.id/`).
+- Orvex setup and HTTP provider require `https://api.orvex.id/v1`. HTTP redirects are disabled. Existing custom Orvex endpoints must be migrated.
+- Run `deep-eye` in a terminal to create missing settings and enter the local settings prompt (`/help`, `/status`, `/model`, `/exit`). No chat or tool execution here. For CI use `deep-eye onboard --non-interactive`. Setup references `ORVEX_API_KEY` and never asks for or writes its value.
 - Retries use exponential backoff on network errors, HTTP 429, and 5xx; non-retryable
   4xx errors fail fast with structured fields (`status`, `code`, `type`, `request_id`).
 - Failover: list other enabled provider names in `failover`, or other enabled

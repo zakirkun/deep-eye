@@ -418,4 +418,32 @@ pub const RECON: &[ToolMetadata] = &[
         version_args: &["--help"],
         timeout_secs: 300,
     },
+    ToolMetadata {
+        name: "paramspider",
+        binary: "paramspider",
+        category: "recon",
+        description: "Mine URL parameters from web archives.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: Some("-d"),
+        version_args: &["--help"],
+        timeout_secs: 180,
+    },
+    ToolMetadata {
+        name: "findomain",
+        binary: "findomain",
+        category: "recon",
+        description: "Subdomain enumeration from public sources.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: Some("-t"),
+        version_args: &["--version"],
+        timeout_secs: 300,
+    },
 ];

@@ -1,6 +1,6 @@
 //! Agentic loop: goal -> plan -> tool selection -> execution -> observation -> memory -> report.
 
-use deep_eye_ai::{ChatMessage, ChatRequest, LlmProvider};
+use deep_eye_ai::{ChatMessage, ChatRequest, LlmProvider, TokenUsage};
 use deep_eye_core::brain::{render_lessons, Brain, LessonKind, NullBrain};
 use deep_eye_core::memory::{Finding, MemoryStore, TaskState};
 use deep_eye_core::redact::SecretRedactor;
@@ -43,6 +43,22 @@ impl Default for AgentOptions {
     }
 }
 
+/// Bounds for delegation: how deep sub-agents may nest and their step budget.
+#[derive(Debug, Clone, Copy)]
+pub struct SubagentLimits {
+    pub max_depth: u8,
+    pub max_steps: u32,
+}
+
+impl Default for SubagentLimits {
+    fn default() -> Self {
+        Self {
+            max_depth: 2,
+            max_steps: 4,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct AgentStepLog {
     pub step: u32,
@@ -60,6 +76,43 @@ pub struct AgentReport {
     pub steps: Vec<AgentStepLog>,
     pub findings: Vec<Finding>,
     pub summary: String,
+}
+
+/// Session-local progress for interactive clients. Never include model thoughts or tool arguments.
+#[derive(Debug)]
+pub enum AgentEvent {
+    Started {
+        session_id: String,
+        parent_id: Option<String>,
+        goal: String,
+        max_steps: u32,
+        depth: u8,
+    },
+    Step {
+        session_id: String,
+        step: u32,
+    },
+    Decision {
+        session_id: String,
+        action: String,
+        reason: String,
+        tool: bool,
+    },
+    Observation {
+        session_id: String,
+        result: String,
+        allowed: bool,
+    },
+    Usage {
+        session_id: String,
+        model: Option<String>,
+        tokens: Option<TokenUsage>,
+    },
+    Finished {
+        session_id: String,
+        status: String,
+        summary: String,
+    },
 }
 
 /// What the LLM is asked to return each turn.
@@ -83,6 +136,11 @@ enum LlmDecision {
         thought: String,
         plan: Vec<String>,
     },
+    Spawn {
+        #[serde(default)]
+        thought: String,
+        goal: String,
+    },
 }
 
 pub struct Agent {
@@ -101,6 +159,10 @@ pub struct Agent {
     pub brain: Arc<dyn Brain>,
     /// Scope label lessons are keyed by (e.g. `nginx/1.25.3`); empty disables learning.
     pub brain_scope: String,
+    /// Delegation depth: 0 for a root agent, +1 per spawned child.
+    pub depth: u8,
+    /// Delegation bounds enforced by `spawn_subagent`.
+    pub limits: SubagentLimits,
 }
 
 impl Agent {
@@ -121,6 +183,8 @@ impl Agent {
             modules: Vec::new(),
             brain: Arc::new(NullBrain),
             brain_scope: String::new(),
+            depth: 0,
+            limits: SubagentLimits::default(),
         }
     }
 
@@ -170,10 +234,14 @@ impl Agent {
             "You are Deep Eye, an authorized security testing agent.",
             "Only operate on in-scope targets from the provided scope policy.",
             "Never fabricate tool results. Use only the tools listed.",
-            "Respond with ONE JSON object per turn:",
-            r#"{"action":"tool","thought":"...","tool":"<name>","arguments":{...}}"#,
-            r#"or {"action":"plan","thought":"...","plan":["..."]}"#,
-            r#"or {"action":"report","thought":"...","summary":"..."}."#,
+            "Use a ReAct loop: assess the goal and previous observations, choose one action, then adapt to its result.",
+            "Respond with ONE JSON object per turn. Give a brief public reason tied to evidence or a constraint, not private reasoning.",
+            r#"{"action":"tool","reason":"...","tool":"<name>","arguments":{...}}"#,
+            r#"or {"action":"plan","reason":"...","plan":["..."]}"#,
+            r#"or {"action":"spawn","reason":"...","goal":"<focused sub-task>"}"#,
+            r#"or {"action":"report","reason":"...","summary":"..."}."#,
+            "Use spawn to delegate one narrow sub-task to a fresh child agent;",
+            "children inherit the same scope, tool registry and call budget.",
         ]
         .join("\n")
     }
@@ -280,9 +348,54 @@ impl Agent {
     /// Multi-round tool loop using plain JSON decisions.
     /// `goal` -> plan (first turn) -> tool -> observation -> memory -> report.
     pub async fn run(&self, opts: AgentOptions) -> Result<AgentReport, AgentError> {
+        self.run_with_progress(opts, &|_| {}).await
+    }
+
+    pub async fn run_with_progress(
+        &self,
+        opts: AgentOptions,
+        emit: &(dyn Fn(AgentEvent) + Send + Sync),
+    ) -> Result<AgentReport, AgentError> {
+        self.run_session(opts, None, emit).await
+    }
+
+    async fn run_session(
+        &self,
+        opts: AgentOptions,
+        parent_id: Option<String>,
+        emit: &(dyn Fn(AgentEvent) + Send + Sync),
+    ) -> Result<AgentReport, AgentError> {
         if opts.goal.trim().is_empty() {
             return Err(AgentError::Other("goal must not be empty".into()));
         }
+        let session_id = opts.session_id.clone();
+        emit(AgentEvent::Started {
+            session_id: session_id.clone(),
+            parent_id,
+            goal: self.redactor.redact(&opts.goal),
+            max_steps: opts.max_steps.max(1),
+            depth: self.depth,
+        });
+        let mut opts = opts;
+        opts.goal = self.redactor.redact(&opts.goal);
+        let result = self.run_loop(opts, emit).await;
+        let (status, summary) = match &result {
+            Ok(report) => (report.status.clone(), report.summary.clone()),
+            Err(err) => ("failed".into(), self.redactor.redact(&err.to_string())),
+        };
+        emit(AgentEvent::Finished {
+            session_id,
+            status,
+            summary,
+        });
+        result
+    }
+
+    async fn run_loop(
+        &self,
+        opts: AgentOptions,
+        emit: &(dyn Fn(AgentEvent) + Send + Sync),
+    ) -> Result<AgentReport, AgentError> {
         let now = deep_eye_core::timeutil::Timestamp::now();
         let mut task = TaskState {
             session_id: opts.session_id.clone(),
@@ -300,6 +413,10 @@ impl Agent {
         let max_steps = opts.max_steps.max(1);
 
         for step in 1..=max_steps {
+            emit(AgentEvent::Step {
+                session_id: opts.session_id.clone(),
+                step,
+            });
             task.step = step;
             task.updated_at = deep_eye_core::timeutil::Timestamp::now();
             self.memory.save_task(&task).map_err(mem_err)?;
@@ -320,16 +437,40 @@ impl Agent {
                 .await
                 .map_err(|e| AgentError::Llm(e.to_string()))?;
 
-            let decision: LlmDecision = parse_decision(&resp.content).map_err(|e| {
+            emit(AgentEvent::Usage {
+                session_id: opts.session_id.clone(),
+                model: resp.model.map(|m| self.redactor.redact(&m)),
+                tokens: resp.usage,
+            });
+            let (decision, reason) = parse_decision(&resp.content).map_err(|e| {
                 AgentError::Llm(format!(
-                    "model did not return valid JSON decision: {e}; raw={}",
-                    truncate(&resp.content, 200)
+                    "invalid JSON decision: {}",
+                    self.redactor.redact(&e)
                 ))
             })?;
+            let (action, tool_call) = match &decision {
+                LlmDecision::Plan { .. } => ("Plan", false),
+                LlmDecision::Tool { tool, .. } => (tool.as_str(), true),
+                LlmDecision::Spawn { .. } => ("Delegate", false),
+                LlmDecision::Report { .. } => ("Report", false),
+            };
+            emit(AgentEvent::Decision {
+                session_id: opts.session_id.clone(),
+                action: self.redactor.redact(action),
+                reason: truncate(&self.redactor.redact(&reason), 240),
+                tool: tool_call,
+            });
+            let observe = |log: &AgentStepLog| {
+                emit(AgentEvent::Observation {
+                    session_id: opts.session_id.clone(),
+                    result: self.redactor.redact(&log.observation),
+                    allowed: log.allowed,
+                })
+            };
 
             match decision {
                 LlmDecision::Plan { thought, plan } => {
-                    task.plan = plan;
+                    task.plan = plan.into_iter().map(|s| self.redactor.redact(&s)).collect();
                     let log = AgentStepLog {
                         step,
                         thought,
@@ -342,6 +483,7 @@ impl Agent {
                     self.memory
                         .append_observation(&opts.session_id, &log.observation)
                         .map_err(mem_err)?;
+                    observe(&log);
                     history.push(log);
                     self.memory.save_task(&task).map_err(mem_err)?;
                 }
@@ -352,17 +494,20 @@ impl Agent {
                 } => {
                     // Only registered tools may run; unknown names are rejected before policy/execution.
                     if !self.tools.names().iter().any(|n| n == &tool) {
+                        let tool = self.redactor.redact(&tool);
                         let obs = format!("error: tool '{tool}' is not registered");
                         self.memory
                             .append_observation(&opts.session_id, &obs)
                             .map_err(mem_err)?;
-                        history.push(AgentStepLog {
+                        let log = AgentStepLog {
                             step,
                             thought,
                             tool: Some(tool),
                             allowed: false,
                             observation: obs,
-                        });
+                        };
+                        observe(&log);
+                        history.push(log);
                         continue;
                     }
                     let call = ToolCall {
@@ -384,13 +529,42 @@ impl Agent {
                         .append_observation(&opts.session_id, &format!("[{tool}] {obs}"))
                         .map_err(mem_err)?;
                     self.learn_from_step(&tool, allowed, &obs);
-                    history.push(AgentStepLog {
+                    let log = AgentStepLog {
                         step,
                         thought,
                         tool: Some(tool),
                         allowed,
                         observation: obs,
-                    });
+                    };
+                    observe(&log);
+                    history.push(log);
+                }
+                LlmDecision::Spawn { thought, goal } => {
+                    let observation = match self
+                        .run_child(&goal, Some(opts.session_id.clone()), emit)
+                        .await
+                    {
+                        Ok(report) => {
+                            let summary = self.redactor.redact(&report.summary);
+                            format!(
+                                "subagent {} ({}): {}",
+                                report.status, report.session_id, summary
+                            )
+                        }
+                        Err(e) => format!("error: {}", self.redactor.redact(&e.to_string())),
+                    };
+                    self.memory
+                        .append_observation(&opts.session_id, &observation)
+                        .map_err(mem_err)?;
+                    let log = AgentStepLog {
+                        step,
+                        thought,
+                        tool: Some("spawn_subagent".into()),
+                        allowed: !observation.starts_with("error:"),
+                        observation,
+                    };
+                    observe(&log);
+                    history.push(log);
                 }
                 LlmDecision::Report {
                     thought,
@@ -404,6 +578,7 @@ impl Agent {
                         allowed: true,
                         observation: "report produced".into(),
                     };
+                    observe(&log);
                     history.push(log);
                     break;
                 }
@@ -443,6 +618,53 @@ impl Agent {
             findings: all_findings,
             summary,
         })
+    }
+
+    /// Spawn a bounded child agent that shares this agent's providers and state.
+    ///
+    /// Each child starts at `depth + 1` and inherits the same limits, so recursion
+    /// stops at `max_depth` instead of fanning out without bound.
+    pub async fn spawn_subagent(&self, goal: &str) -> Result<AgentReport, AgentError> {
+        self.run_child(goal, None, &|_| {}).await
+    }
+
+    async fn run_child(
+        &self,
+        goal: &str,
+        parent_id: Option<String>,
+        emit: &(dyn Fn(AgentEvent) + Send + Sync),
+    ) -> Result<AgentReport, AgentError> {
+        if goal.trim().is_empty() {
+            return Err(AgentError::Other("subagent goal must not be empty".into()));
+        }
+        if self.depth >= self.limits.max_depth {
+            return Err(AgentError::Other(format!(
+                "subagent depth limit reached ({})",
+                self.limits.max_depth
+            )));
+        }
+        let child = Agent {
+            llm: self.llm.clone(),
+            tools: self.tools.clone(),
+            memory: self.memory.clone(),
+            skills: self.skills.clone(),
+            system_prompt: self.system_prompt.clone(),
+            redactor: self.redactor.clone(),
+            catalog: self.catalog.clone(),
+            modules: self.modules.clone(),
+            brain: self.brain.clone(),
+            // Lesson scope is an inherited technology label, never the child's goal.
+            brain_scope: self.brain_scope.clone(),
+            depth: self.depth + 1,
+            limits: self.limits,
+        };
+        let opts = AgentOptions {
+            session_id: uuid::Uuid::new_v4().to_string(),
+            goal: goal.to_string(),
+            max_steps: self.limits.max_steps,
+            model: String::new(),
+        };
+        Box::pin(child.run_session(opts, parent_id, emit)).await
     }
 
     /// Reinforce or weaken the brain's record of a tool in this scope.
@@ -499,7 +721,7 @@ fn truncate(s: &str, n: usize) -> String {
 }
 
 /// Parse a decision from either raw JSON or a fenced JSON block.
-fn parse_decision(raw: &str) -> Result<LlmDecision, String> {
+fn parse_decision(raw: &str) -> Result<(LlmDecision, String), String> {
     let trimmed = raw.trim();
     let candidate = if trimmed.starts_with('{') {
         trimmed.to_string()
@@ -517,7 +739,14 @@ fn parse_decision(raw: &str) -> Result<LlmDecision, String> {
         .get("action")
         .and_then(|v| v.as_str())
         .ok_or_else(|| "missing 'action' field".to_string())?;
-    match action {
+    let first_reason = value
+        .get("reason")
+        .or_else(|| value.get("thought"))
+        .and_then(|v| v.as_str())
+        .unwrap_or_default()
+        .to_string();
+    let reason = first_reason;
+    let decision = match action {
         "tool" => Ok(LlmDecision::Tool {
             thought: value
                 .get("thought")
@@ -546,6 +775,18 @@ fn parse_decision(raw: &str) -> Result<LlmDecision, String> {
                 .unwrap_or("")
                 .to_string(),
         }),
+        "spawn" => Ok(LlmDecision::Spawn {
+            thought: value
+                .get("thought")
+                .and_then(|v| v.as_str())
+                .unwrap_or("")
+                .to_string(),
+            goal: value
+                .get("goal")
+                .and_then(|v| v.as_str())
+                .ok_or_else(|| "missing 'goal' field".to_string())?
+                .to_string(),
+        }),
         "plan" => Ok(LlmDecision::Plan {
             thought: value
                 .get("thought")
@@ -563,7 +804,8 @@ fn parse_decision(raw: &str) -> Result<LlmDecision, String> {
                 .unwrap_or_default(),
         }),
         other => Err(format!("unknown action '{other}'")),
-    }
+    }?;
+    Ok((decision, reason))
 }
 
 #[cfg(test)]
@@ -609,6 +851,7 @@ mod tests {
             }
             Ok(ChatResponse {
                 content: q.remove(0),
+                usage: None,
                 request_id: None,
                 model: None,
             })
@@ -945,5 +1188,92 @@ mod tests {
         // instead assert catalog validation marks skills and module list is exposed.
         assert_eq!(agent.modules.len(), 2);
         assert!(agent.catalog.as_ref().unwrap().context.contains("http"));
+    }
+
+    #[tokio::test]
+    async fn subagent_child_runs_and_depth_cap_enforced() {
+        let llm = Arc::new(ScriptedLlm {
+            responses: Mutex::new(vec![
+                r#"{"action":"report","thought":"done","summary":"child done"}"#.into(),
+            ]),
+            seen_prompts: Mutex::new(Vec::new()),
+        });
+        let memory: Arc<dyn MemoryStore> = Arc::new(InMemoryStore::new());
+        let mut agent = Agent::new(llm.clone(), registry(scope_policy()), memory.clone(), None);
+        agent.limits = SubagentLimits {
+            max_depth: 2,
+            max_steps: 4,
+        };
+
+        let report = agent.spawn_subagent("child goal").await.unwrap();
+        assert_eq!(report.goal, "child goal");
+        assert_eq!(report.status, "completed");
+        assert_eq!(report.summary, "child done");
+        assert!(!report.session_id.is_empty());
+        assert!(memory.load_task(&report.session_id).unwrap().is_some());
+        assert!(llm.seen_prompts.lock().unwrap()[0].contains("child goal"));
+
+        // Empty goal is rejected before any LLM call.
+        let empty = agent.spawn_subagent("   ").await.unwrap_err();
+        assert!(matches!(empty, AgentError::Other(_)));
+        assert_eq!(llm.seen_prompts.lock().unwrap().len(), 1);
+
+        // At the depth cap, spawning is refused instead of recursing forever.
+        agent.depth = agent.limits.max_depth;
+        let capped = agent.spawn_subagent("too deep").await.unwrap_err();
+        assert!(matches!(capped, AgentError::Other(_)));
+        assert!(capped.to_string().contains("depth limit"));
+        assert_eq!(llm.seen_prompts.lock().unwrap().len(), 1);
+    }
+
+    #[tokio::test]
+    async fn planner_can_request_spawn_and_child_result_is_observed() {
+        // Turn 1 (root): spawn a child. Turn 2 (child): report. Turn 3 (root): report.
+        let llm = Arc::new(ScriptedLlm {
+            responses: Mutex::new(vec![
+                r#"{"action":"spawn","thought":"delegate","goal":"enumerate headers"}"#.into(),
+                r#"{"action":"report","thought":"done","summary":"no admin panel"}"#.into(),
+                r#"{"action":"report","thought":"done","summary":"root done"}"#.into(),
+            ]),
+            seen_prompts: Mutex::new(Vec::new()),
+        });
+        let memory: Arc<dyn MemoryStore> = Arc::new(InMemoryStore::new());
+        let agent = Agent::new(llm.clone(), registry(scope_policy()), memory, None);
+        let report = agent
+            .run(AgentOptions {
+                session_id: "s-spawn".into(),
+                goal: "root goal".into(),
+                max_steps: 3,
+                model: "m".into(),
+            })
+            .await
+            .unwrap();
+        assert_eq!(report.steps[0].tool.as_deref(), Some("spawn_subagent"));
+        assert!(report.steps[0].allowed);
+        assert!(report.steps[0].observation.contains("no admin panel"));
+        assert_eq!(report.summary, "root done");
+    }
+
+    #[tokio::test]
+    async fn subagent_uses_bounded_step_budget() {
+        // A child that never reports must stop at limits.max_steps, not run freely.
+        let llm = Arc::new(ScriptedLlm {
+            responses: Mutex::new(vec![
+                r#"{"action":"plan","plan":["a"]}"#.into(),
+                r#"{"action":"plan","plan":["b"]}"#.into(),
+                r#"{"action":"plan","plan":["c"]}"#.into(),
+            ]),
+            seen_prompts: Mutex::new(Vec::new()),
+        });
+        let memory: Arc<dyn MemoryStore> = Arc::new(InMemoryStore::new());
+        let mut agent = Agent::new(llm.clone(), registry(scope_policy()), memory, None);
+        agent.limits = SubagentLimits {
+            max_depth: 2,
+            max_steps: 2,
+        };
+        let report = agent.spawn_subagent("loop goal").await.unwrap();
+        assert_eq!(report.status, "max_steps");
+        assert_eq!(report.steps.len(), 2);
+        assert_eq!(llm.seen_prompts.lock().unwrap().len(), 2);
     }
 }

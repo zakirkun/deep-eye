@@ -83,4 +83,44 @@ pub const UTILITY: &[ToolMetadata] = &[
         version_args: &["-h"],
         timeout_secs: 120,
     },
+    ToolMetadata {
+        name: "httpie",
+        binary: "http",
+        category: "utility",
+        description: "Human-friendly HTTP client for crafted API requests.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--version"],
+        timeout_secs: 60,
+    },
+    ToolMetadata {
+        name: "hashid",
+        binary: "hashid",
+        category: "utility",
+        description: "Identify hash types from hash strings.",
+        needs_network: false,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--version"],
+        timeout_secs: 60,
+    },
+    ToolMetadata {
+        name: "checksec",
+        binary: "checksec",
+        category: "utility",
+        description: "Inspect ELF binary mitigations (NX, PIE, RELRO, canary).",
+        needs_network: false,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--version"],
+        timeout_secs: 60,
+    },
 ];

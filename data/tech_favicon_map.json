@@ -1,0 +1,6 @@
+{
+  "description": "Synthetic fixture for tech_detect tests, not a real product fingerprint.",
+  "entries": [
+    { "hash": 1262303957, "product": "acme_panel", "vendor": "acme" }
+  ]
+}

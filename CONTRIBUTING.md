@@ -32,10 +32,16 @@ scripts/build-kali-tools.sh
 - Keep scope checks fail-closed and redact secrets before logging/memory/prompts.
 - No target scans in tests; use fixtures/mocks.
 
+## Development
+
+See `docs/DEVELOPMENT.md` for local setup, running from source, Docker
+development, tests and troubleshooting.
+
 ## Project structure
 ```
-crates/          # Rust workspace (8 crates)
+crates/          # Rust workspace (9 crates, including deep-eye-cve)
 docker/kali-tools/  # Kali Rolling tools image
+docker/searxng/  # Bundled SearXNG compose
 .agents/skills/  # Skills markdown
 docs/            # Documentation
 config/          # Config examples

@@ -141,7 +141,7 @@ container (`deep-eye-tools::container`), host has no pentest binaries.
 ## 8. AI providers
 
 All Python provider entries have a Rust path through `ai/provider_compat.rs` +
-`deep-eye-ai` OpenAI-compatible transport: `orvex` (primary hardened), `openai`, `claude`,
+`deep-eye-ai` OpenAI-compatible transport: `orvex` (primary, endpoint-bound), `openai`, `claude`,
 `grok`, `ollama`, `gemini`, `openrouter`, `orcarouter`, `requesty`, `mistral`, `groq`,
 `lmstudio`, `litellm`, `nvidia_nim`; failover via `ProviderRouter`; key via env; redaction;
 retry/backoff/timeout. Tests cover config/redaction/retry/failover; `provider status` CLI
@@ -157,7 +157,7 @@ command lists compatibility.
 All external pentest tools are container-backed (`deep-eye-tools/src/container.rs`,
 `ToolSpec { runtime: "docker-kali", container_backed: true }`), no host-binary fallback;
 `deep-eye tools list|version` and `deep-eye mcp serve` expose them with scope-before-spawn.
-Image: `docker/kali-tools/Dockerfile` (Kali Rolling curated toolset), CI build job added.
+Image: `docker/kali-tools/Dockerfile` (Kali Rolling toolset), CI build job added.
 
 ## Known remaining gaps (explicit decisions)
 

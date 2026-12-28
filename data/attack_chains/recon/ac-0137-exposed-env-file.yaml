@@ -1,0 +1,60 @@
+id: ac-0137-exposed-env-file
+name: Exposed environment file leaks application secrets
+category: recon
+tech_stack:
+- product: Web server static content
+  vendor: Various
+  versions: "Application root deployed with dotfiles"
+cve_ids: []
+prerequisites:
+- Web server serves dotfiles or backup files below document root
+- Secrets are stored in environment files on disk
+- Deployment pipeline does not block dotfile publication
+stages:
+- phase: recon
+  summary: Probe common configuration and backup paths.
+  observables:
+  - HTTP 200 on /.env, /.git/config or backup archives
+  - Content-Type text/plain for configuration files
+- phase: initial-access
+  summary: Collect credential material from exposed files.
+  observables:
+  - API keys or database URLs in response body
+  - Repeated requests from one client to sensitive paths
+- phase: execution
+  summary: Use leaked credentials against in-scope services.
+  observables:
+  - Authentication from unexpected source address
+  - Access to resources not normally reachable externally
+- phase: impact
+  summary: Data access or service abuse through disclosed secrets.
+  observables:
+  - Bulk reads through compromised API keys
+  - Unexpected cloud resource changes
+detection:
+  sigma_rules:
+  - Access to Dotfile Paths on Web Server
+  - Web Server Response for Configuration File
+  - New API Key Used From Unusual ASN
+  attack_techniques:
+  - T1595.003
+  - T1552.001
+  log_sources:
+  - web server access log
+  - API gateway logs
+  - cloud audit logs
+hardening:
+- Deny access to dotfiles and backups at the web server
+- Keep secrets outside the web root and use a secret manager
+- Rotate credentials exposed during deployment errors
+mitigation:
+- WAF rule blocking dotfile path probes
+- Monitor certificate transparency and path scans for early warning
+- Automated secret rotation after exposure
+references:
+  - https://owasp.org/www-project-top-ten/
+  - https://attack.mitre.org/techniques/T1552/001/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; never store or print secret values in reports.

@@ -2,8 +2,10 @@
 
 pub mod container;
 pub mod schema;
+pub mod search;
 pub mod tech_detect;
 
+pub use search::SearxngSearchTool;
 pub use tech_detect::TechDetectTool;
 
 use async_trait::async_trait;
@@ -75,6 +77,14 @@ deep_eye_core::register_module!(
     "http_get",
     deep_eye_core::ModuleKind::Tool,
     "Scope-checked HTTP GET",
+    deep_eye_core::ModuleCapability::NEEDS_NETWORK
+        .union(deep_eye_core::ModuleCapability::READS_UNTRUSTED_INPUT),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "searxng_search",
+    deep_eye_core::ModuleKind::Tool,
+    "SearXNG JSON API search",
     deep_eye_core::ModuleCapability::NEEDS_NETWORK
         .union(deep_eye_core::ModuleCapability::READS_UNTRUSTED_INPUT),
     "deep-eye-tools"
@@ -398,14 +408,38 @@ impl HttpGetTool {
 
     pub fn with_scope(scope: Option<ScopePolicy>, dry_run: bool) -> Self {
         Self {
-            client: reqwest::Client::builder()
-                .user_agent("deep-eye-rust/0.1")
-                .redirect(reqwest::redirect::Policy::none())
-                .build()
-                .expect("http client"),
+            client: Self::client_builder().build().expect("http client"),
             scope,
             dry_run,
         }
+    }
+
+    /// Route requests through an explicit HTTP(S) proxy (e.g. Caido).
+    /// Empty/whitespace disables proxying; invalid or unsupported URLs error.
+    pub fn with_proxy(mut self, proxy: Option<&str>) -> Result<Self, String> {
+        let Some(proxy) = proxy.map(str::trim).filter(|p| !p.is_empty()) else {
+            return Ok(self);
+        };
+        let parsed =
+            reqwest::Url::parse(proxy).map_err(|e| format!("invalid proxy URL {proxy:?}: {e}"))?;
+        if !matches!(parsed.scheme(), "http" | "https") {
+            return Err(format!(
+                "unsupported proxy scheme '{}' (use http:// or https://)",
+                parsed.scheme()
+            ));
+        }
+        let proxy = reqwest::Proxy::all(parsed).map_err(|e| e.to_string())?;
+        self.client = Self::client_builder()
+            .proxy(proxy)
+            .build()
+            .map_err(|e| e.to_string())?;
+        Ok(self)
+    }
+
+    fn client_builder() -> reqwest::ClientBuilder {
+        reqwest::Client::builder()
+            .user_agent("deep-eye-rust/0.1")
+            .redirect(reqwest::redirect::Policy::none())
     }
 
     /// Check one hop URL against scope. Without a scope, only dry-run is safe.
@@ -677,6 +711,54 @@ mod tests {
             .await
             .unwrap_err();
         assert!(matches!(err, ToolError::Denied { .. }));
+    }
+
+    #[tokio::test]
+    async fn http_get_routes_through_configured_proxy() {
+        use std::sync::atomic::{AtomicBool, Ordering};
+        use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+        let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let proxy_port = listener.local_addr().unwrap().port();
+        let saw_absolute_uri = Arc::new(AtomicBool::new(false));
+        let flag = saw_absolute_uri.clone();
+        tokio::spawn(async move {
+            let Ok((mut sock, _)) = listener.accept().await else {
+                return;
+            };
+            let mut buf = [0u8; 2048];
+            let n = sock.read(&mut buf).await.unwrap_or(0);
+            let req = String::from_utf8_lossy(&buf[..n]).to_string();
+            if req.starts_with("GET http://127.0.0.1:9/") {
+                flag.store(true, Ordering::SeqCst);
+            }
+            let _ = sock
+                .write_all(
+                    b"HTTP/1.1 200 OK\r\nContent-Length: 7\r\nConnection: close\r\n\r\nproxied",
+                )
+                .await;
+            let _ = sock.shutdown().await;
+        });
+
+        let proxy = format!("http://127.0.0.1:{proxy_port}");
+        let tool = HttpGetTool::scoped(local_scope())
+            .with_proxy(Some(&proxy))
+            .unwrap();
+        let out = tool
+            .execute(json!({"url": "http://127.0.0.1:9/"}))
+            .await
+            .unwrap();
+        assert_eq!(out.data["status"], 200);
+        assert!(
+            saw_absolute_uri.load(Ordering::SeqCst),
+            "request did not go through the configured proxy"
+        );
+        assert!(
+            HttpGetTool::with_scope(None, true)
+                .with_proxy(Some("ftp://127.0.0.1:21"))
+                .is_err(),
+            "unsupported proxy scheme must fail, not be ignored"
+        );
     }
 
     #[test]

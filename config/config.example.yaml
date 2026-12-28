@@ -790,6 +790,22 @@ secrets_scanner:
       - "example.org"
 
 
+# Optional passive OSINT search backend (SearXNG JSON API enabled)
+search:
+  searxng_url: ""  # e.g. "http://127.0.0.1:8888"; see docker/searxng/
+                   # onboard --searxng-url ... --start-docker; check: deep-eye tools status
+
+# Optional external MCP servers (stdio command or HTTP url). allowed_tools is deny-by-default.
+mcp_servers: []
+#  - name: caido
+#    command: caido-mcp-server
+#    args: ["serve"]
+#    env:
+#      CAIDO_URL: "http://127.0.0.1:8080"
+#      CAIDO_ACCESS_TOKEN: "${CAIDO_ACCESS_TOKEN}"
+#    timeout_secs: 60
+#    allowed_tools: ["*"]  # narrow after: deep-eye mcp tools --server caido
+
 # Rust CLI external pentest tools runtime (Docker Kali; host needs NO pentest binaries)
 # Build the image: scripts/build-kali-tools.sh
 tools:

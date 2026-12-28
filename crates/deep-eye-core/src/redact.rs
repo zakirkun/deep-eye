@@ -1,6 +1,7 @@
 //! Secret redaction helpers used by logs, reports, and error messages.
 
 use regex::Regex;
+use std::fmt;
 use std::sync::OnceLock;
 
 /// Marker substituted for any detected credential.
@@ -56,9 +57,20 @@ pub fn redact_secrets(input: &str) -> String {
 
 /// Stateful redactor that also knows the exact active API key(s) and can mask any
 /// occurrence, regardless of shape (useful for short or custom keys).
-#[derive(Debug, Clone, Default)]
+#[derive(Clone, Default)]
 pub struct SecretRedactor {
     secrets: Vec<String>,
+}
+
+impl fmt::Debug for SecretRedactor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("SecretRedactor")
+            .field(
+                "secrets",
+                &format_args!("<{} redacted>", self.secrets.len()),
+            )
+            .finish()
+    }
 }
 
 impl SecretRedactor {
@@ -107,6 +119,18 @@ mod tests {
             r.redact("token is xyz12345 here"),
             "token is [REDACTED] here"
         );
+    }
+
+    #[test]
+    fn debug_does_not_expose_registered_secrets() {
+        let mut r = SecretRedactor::new();
+        r.register("xyz12345");
+        let normal = format!("{r:?}");
+        let pretty = format!("{r:#?}");
+        for out in [normal, pretty] {
+            assert!(!out.contains("xyz12345"));
+            assert!(out.contains("1 redacted"));
+        }
     }
 
     #[test]

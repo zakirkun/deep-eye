@@ -1,0 +1,60 @@
+id: ac-0140-android-implicit-intent
+name: Android implicit intent interception
+category: mobile
+tech_stack:
+- product: Android
+  vendor: Google
+  versions: "Apps using implicit intents for sensitive actions"
+cve_ids: []
+prerequisites:
+- Target app sends sensitive data through implicit intents
+- Malicious app registers matching intent filters
+- No signature permission or explicit component is used
+stages:
+- phase: recon
+  summary: Enumerate exported receivers and intent filters of target app.
+  observables:
+  - Manifest entries with implicit intent actions
+  - Deep link and broadcast receivers exposed
+- phase: initial-access
+  summary: Install malicious app advertising matching intent filters.
+  observables:
+  - Competing handler appears in chooser
+  - New package with overlapping intent filters
+- phase: execution
+  summary: Malicious receiver captures broadcast or intent extras.
+  observables:
+  - Sensitive extras delivered to attacker component
+  - Background starts from unexpected package
+- phase: impact
+  summary: Token or personal data disclosure.
+  observables:
+  - Outbound network request from receiver
+  - Session token replay from external host
+detection:
+  sigma_rules:
+  - Android Implicit Intent Delivered To Unexpected Package
+  - Dynamic Broadcast Receiver Registration
+  - Sensitive Data Intent Logged In Clear Text
+  attack_techniques:
+  - T1417
+  - T1636
+  log_sources:
+  - Android logcat
+  - MDM telemetry
+  - mobile network logs
+hardening:
+- Use explicit intents with package and component names for sensitive operations
+- Protect broadcasts with signature-level permissions
+- Avoid placing tokens or personal data in intent extras
+mitigation:
+- App hardening test for implicit intent data flows
+- Mobile app allowlist and integrity attestation
+- Short-lived tokens bound to device attestation
+references:
+  - https://developer.android.com/guide/components/intents-filters
+  - https://attack.mitre.org/techniques/T1417/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; test only authorized app builds and devices.

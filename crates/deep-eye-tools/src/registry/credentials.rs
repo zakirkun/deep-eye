@@ -116,4 +116,18 @@ pub const CREDENTIALS: &[ToolMetadata] = &[
         version_args: &["-h"],
         timeout_secs: 300,
     },
+    ToolMetadata {
+        name: "patator",
+        binary: "patator",
+        category: "credentials",
+        description: "Multi-protocol brute-force and fuzzing harness (authorized testing).",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--help"],
+        timeout_secs: 300,
+    },
 ];

@@ -4,9 +4,14 @@ Guidance for AI agents working in this repository.
 
 ## Overview
 Deep Eye is an authorized-use, AI-driven security assessment tool written in Rust
-(MIT). The workspace has 8 crates (`deep-eye-core`, `engine`, `ai`, `agent`, `tools`,
-`mcp`, `skills`, `cli`). The previous Python implementation (v1.4.0 "Hanzou") is
-preserved at tag `legacy-python-v1.4.0` for reference and is not active code.
+(MIT). The workspace has 9 crates (`deep-eye-core`, `deep-eye-cve`, `engine`, `ai`,
+`agent`, `tools`, `mcp`, `skills`, `cli`). The previous Python implementation
+(v1.4.0 "Hanzou") is preserved at tag `legacy-python-v1.4.0` for reference and is
+not active code.
+
+## Development
+See `docs/DEVELOPMENT.md` for local setup, development runs, Docker development,
+tests and troubleshooting.
 
 ## Commands
 ```bash
@@ -26,8 +31,13 @@ cargo run -p deep-eye-cli -- agent --goal "assess /api for IDOR"
 cargo run -p deep-eye-cli -- mcp serve
 cargo run -p deep-eye-cli -- skills list
 cargo run -p deep-eye-cli -- config providers
+```bash
 cargo run -p deep-eye-cli -- tools list
+cargo run -p deep-eye-cli -- tools status
 cargo run -p deep-eye-cli -- vulndb seed
+cargo run -p deep-eye-cli -- vulndb chains --port 6379
+cargo run -p deep-eye-cli -- catalog modules
+cargo run -p deep-eye-cli -- brain stats
 
 # Kali tools image (host needs no pentest binaries)
 scripts/build-kali-tools.sh

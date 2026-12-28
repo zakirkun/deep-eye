@@ -2,7 +2,7 @@
 
 use deep_eye_core::scope::{ScopeConfig, ScopePolicy};
 use deep_eye_tools::container::{
-    metadata, tool_specs, ContainerRuntime, ContainerTool, TOOL_REGISTRY,
+    docker_status, metadata, tool_specs, ContainerRuntime, ContainerTool, TOOL_REGISTRY,
 };
 use deep_eye_tools::{Tool, ToolError};
 use serde_json::json;
@@ -75,6 +75,35 @@ fn args_with_record(record: &Path, extra: &[&str]) -> serde_json::Value {
     let mut args: Vec<String> = vec![format!("--fake-record={}", record.display())];
     args.extend(extra.iter().map(|s| s.to_string()));
     json!({ "target": "https://target.example/", "args": args })
+}
+
+#[test]
+fn docker_status_reports_cli_daemon_image_and_containers() {
+    let docker = fake_docker();
+    let status = docker_status(
+        docker,
+        "deep-eye/kali-tools:latest",
+        &["deep-eye-searxng".to_string()],
+    );
+    assert!(status.cli_available, "got {status:?}");
+    assert!(status.daemon_running, "got {status:?}");
+    assert_eq!(status.image_present, Some(true));
+    assert_eq!(status.containers.len(), 1);
+    assert_eq!(status.containers[0].name, "deep-eye-searxng");
+    assert!(!status.containers[0].running);
+}
+
+#[test]
+fn docker_status_missing_binary_is_reported_not_panicked() {
+    let status = docker_status(
+        Path::new("/definitely/not/a/docker-binary"),
+        "deep-eye/kali-tools:latest",
+        &["deep-eye-searxng".to_string()],
+    );
+    assert!(!status.cli_available);
+    assert!(!status.daemon_running);
+    assert!(status.error.is_some());
+    assert_eq!(status.containers[0].status, "docker-unavailable");
 }
 
 #[test]

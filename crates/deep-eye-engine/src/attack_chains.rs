@@ -416,6 +416,20 @@ impl AttackChainKb {
             .collect()
     }
 
+    /// Chains whose tech stack matches a technology commonly exposed on `port`
+    /// (offline port table, e.g. 6379 -> redis -> Redis chains).
+    pub fn by_port(&self, port: u16) -> Vec<&AttackChain> {
+        let mut out: Vec<&AttackChain> = Vec::new();
+        for tech in deep_eye_core::tech::port_technologies(port) {
+            for chain in self.by_tech(tech) {
+                if !out.iter().any(|c| c.id == chain.id) {
+                    out.push(chain);
+                }
+            }
+        }
+        out
+    }
+
     /// Chains tagging `technique`, or any sub-technique of it (`T1190` matches
     /// `T1190.001`).
     pub fn by_attack_technique(&self, technique: &str) -> Vec<&AttackChain> {

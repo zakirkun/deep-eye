@@ -1,8 +1,9 @@
 //! Deep Eye Rust CLI (migration track). Legacy Python CLI remains at repo root.
 
+mod ui;
 use anyhow::{bail, Context, Result};
 use clap::{Parser, Subcommand};
-use deep_eye_agent::{Agent, AgentOptions};
+use deep_eye_agent::{Agent, AgentEvent, AgentOptions, AgentReport};
 use deep_eye_ai::build_router;
 use deep_eye_core::config::McpServerConfig;
 use deep_eye_core::config::{
@@ -10,16 +11,18 @@ use deep_eye_core::config::{
     OnboardingConfig, ORVEX_API_KEY_ENV,
 };
 use deep_eye_core::memory::{MemoryStore, SqliteMemory};
+use deep_eye_core::redact::SecretRedactor;
 use deep_eye_core::scope::{ScopeConfig, ScopePolicy};
 use deep_eye_engine::ai::{BountyConfig, TriageConfig};
 use deep_eye_engine::engine::EngineConfigView;
-use deep_eye_engine::{formats, ScanEngine};
+use deep_eye_engine::{formats, ScanEngine, ScanResults};
 use deep_eye_mcp::{McpClient, McpPermissions, StdioMcpClient};
 use deep_eye_skills::SkillLoader;
 use deep_eye_tools::{
-    AllowListPolicy, AuditLog, HttpGetTool, ScopeCheckTool, ScopeToolPolicy, TechDetectTool,
-    ToolPolicy, ToolRegistry,
+    AllowListPolicy, AuditLog, HttpGetTool, ScopeCheckTool, ScopeToolPolicy, SearxngSearchTool,
+    TechDetectTool, Tool, ToolPolicy, ToolRegistry,
 };
+use std::collections::BTreeMap;
 use std::io::IsTerminal;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -177,6 +180,27 @@ struct OnboardArgs {
     /// Comma-separated allowed hosts (empty = scope disabled, deny-by-default when enabled)
     #[arg(long)]
     scope_hosts: Option<String>,
+    /// Caido proxy/API URL (enables scanner.proxy and the caido MCP server)
+    #[arg(long)]
+    caido_url: Option<String>,
+    /// Caido MCP token (written to .env as CAIDO_ACCESS_TOKEN, never to YAML)
+    #[arg(long)]
+    caido_token: Option<String>,
+    /// SearXNG base URL with JSON API enabled (enables searxng_search)
+    #[arg(long)]
+    searxng_url: Option<String>,
+    /// SearXNG secret for the bundled compose service (written to .env)
+    #[arg(long)]
+    searxng_secret: Option<String>,
+    /// Extra tool secret/env KEY=VALUE stored in .env and referenced in config (repeatable)
+    #[arg(long = "env", value_name = "KEY=VALUE")]
+    env: Vec<String>,
+    /// Bring up the bundled SearXNG Docker container after setup and check status
+    #[arg(long, alias = "docker-up")]
+    start_docker: bool,
+    /// Skip starting Docker containers after setup (status is still checked)
+    #[arg(long)]
+    no_docker: bool,
     /// Additional skill directory (repeatable)
     #[arg(long = "skill-dir")]
     skill_dirs: Vec<String>,
@@ -294,6 +318,9 @@ enum VulndbAction {
         /// Match a chain category (e.g. web-framework, cloud)
         #[arg(long)]
         category: Option<String>,
+        /// Correlate a TCP port via offline port-service/technology tables
+        #[arg(long)]
+        port: Option<u16>,
     },
     /// Export detected/external technologies as a CycloneDX 1.5 JSON SBOM
     Inventory {
@@ -368,6 +395,12 @@ enum ToolsAction {
     List,
     /// Run a container-backed tool version smoke inside the Kali image
     Version { tool: String },
+    /// Check Docker CLI/daemon, the Kali image and Deep Eye containers (JSON)
+    Status {
+        /// Container name to inspect (repeatable; defaults to Deep Eye services)
+        #[arg(long = "container")]
+        containers: Vec<String>,
+    },
 }
 
 fn env_lookup(key: &str) -> Option<String> {
@@ -392,13 +425,22 @@ fn is_non_interactive(flag: bool) -> bool {
 
 fn main() {
     let cli = Cli::parse();
-    let filter = if cli.verbose { "debug" } else { "warn" };
-    let _ = tracing_subscriber::fmt()
-        .with_env_filter(
-            tracing_subscriber::EnvFilter::try_from_default_env()
-                .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(filter)),
-        )
-        .try_init();
+    let quiet_terminal = cli.command.is_none()
+        && cli.url.is_none()
+        && cli.diff.is_none()
+        && !cli.setup
+        && !cli.setup_force
+        && !is_non_interactive(cli.json)
+        && std::io::stdout().is_terminal();
+    if !quiet_terminal {
+        let filter = if cli.verbose { "debug" } else { "warn" };
+        let _ = tracing_subscriber::fmt()
+            .with_env_filter(
+                tracing_subscriber::EnvFilter::try_from_default_env()
+                    .unwrap_or_else(|_| tracing_subscriber::EnvFilter::new(filter)),
+            )
+            .try_init();
+    }
 
     if let Err(err) = run(cli) {
         eprintln!("error: {err:#}");
@@ -407,6 +449,7 @@ fn main() {
 }
 
 fn run(cli: Cli) -> Result<()> {
+    load_dotenv(&cli.config);
     let rt = tokio::runtime::Builder::new_multi_thread()
         .enable_all()
         .build()
@@ -423,6 +466,13 @@ fn run(cli: Cli) -> Result<()> {
             model: None,
             base_url: None,
             scope_hosts: None,
+            caido_url: None,
+            caido_token: None,
+            searxng_url: None,
+            searxng_secret: None,
+            env: Vec::new(),
+            start_docker: false,
+            no_docker: false,
             skill_dirs: Vec::new(),
         };
         return cmd_onboard(&cli.config, args);
@@ -453,25 +503,231 @@ fn run(cli: Cli) -> Result<()> {
             };
             rt.block_on(cmd_scan(&cli2, args))
         }
-        Some(Commands::Tools(args)) => cmd_tools(args),
+        Some(Commands::Tools(args)) => cmd_tools(&cli.config, args),
         Some(Commands::Catalog(args)) => cmd_catalog(&cli.config, args),
         Some(Commands::Brain(args)) => cmd_brain(&cli.config, args),
+        None if cli.url.is_some() => rt.block_on(cmd_scan(&cli, cli.scan_args(cli.url.clone()))),
         None => {
-            if cli.url.is_some() {
-                let args = ScanArgs {
-                    url: cli.url.clone(),
-                    formats: cli.formats.clone(),
-                    output_dir: "reports".into(),
-                    retest_new: cli.retest_new.clone(),
-                    scope_nl: cli.scope_nl.clone(),
-                    json: cli.json,
-                };
-                rt.block_on(cmd_scan(&cli, args))
-            } else {
-                bail!("no target provided; use -u <url> or a subcommand (try --help)")
+            if is_non_interactive(cli.json) || !std::io::stdout().is_terminal() {
+                bail!("no target provided; use --setup or a subcommand (try --help)");
+            }
+            let cfg = load_or_prompt_config(&cli.config)?;
+            if std::env::var("TERM").as_deref() == Ok("dumb") {
+                return text_repl(&rt, &cli, &cfg);
+            }
+            ui::open(&rt, cli, cfg)
+        }
+    }
+}
+
+fn text_repl(rt: &tokio::runtime::Runtime, cli: &Cli, cfg: &AppConfig) -> Result<()> {
+    use std::io::Write;
+    println!("Deep Eye  /  Local settings   |   /help for commands");
+    loop {
+        print!("deep-eye > ");
+        std::io::stdout().flush()?;
+        let mut input = String::new();
+        if std::io::stdin().read_line(&mut input)? == 0 {
+            break;
+        }
+        let line = input.trim();
+        match line {
+            "/exit" | "/quit" => break,
+            "/help" => println!("/status  config and key status    /model  configured model    /scan <url>  run scan    /agent <goal>  run agent (dry-run, 6 steps)    /exit  quit"),
+            "/status" => println!("{}  |  {ORVEX_API_KEY_ENV}: {}", cli.config.display(), if env_lookup(ORVEX_API_KEY_ENV).is_some_and(|s| !s.trim().is_empty()) {"set"} else {"missing"}),
+            "/model" => println!("Orvex: {}", cfg.ai_providers.get("orvex").map_or("not configured", |p| p.model.as_str())),
+            "" => (),
+            _ if line.starts_with("/scan ") => {
+                let target = line["/scan ".len()..].trim();
+                if target.is_empty() {
+                    println!("Usage: /scan <url>");
+                } else if let Err(err) = rt.block_on(cmd_scan(cli, cli.scan_args(Some(target.to_string())))) {
+                    println!("error: {err:#}");
+                }
+            }
+            _ if line.starts_with("/agent ") => {
+                let goal = line["/agent ".len()..].trim();
+                if goal.is_empty() {
+                    println!("Usage: /agent <goal>");
+                } else {
+                    let args = AgentArgs {
+                        goal: goal.to_string(),
+                        session_id: None,
+                        max_steps: 6,
+                        model: None,
+                        json: cli.json,
+                        allow_live_tools: false,
+                        brain_scope: None,
+                    };
+                    if let Err(err) = rt.block_on(cmd_agent(&cli.config, args)) {
+                        println!("error: {err:#}");
+                    }
+                }
+            }
+            _ => println!("Local settings only. Type /help."),
+        }
+    }
+    Ok(())
+}
+
+impl Cli {
+    fn scan_args(&self, url: Option<String>) -> ScanArgs {
+        ScanArgs {
+            url,
+            formats: self.formats.clone(),
+            output_dir: "reports".into(),
+            retest_new: self.retest_new.clone(),
+            scope_nl: self.scope_nl.clone(),
+            json: self.json,
+        }
+    }
+}
+
+struct OnboardOutcome {
+    cfg: AppConfig,
+    env_vars: BTreeMap<String, String>,
+    dotenv_path: Option<PathBuf>,
+    start_docker: bool,
+}
+
+fn is_valid_env_key(key: &str) -> bool {
+    !key.is_empty()
+        && key
+            .chars()
+            .next()
+            .is_some_and(|c| c.is_ascii_alphabetic() || c == '_')
+        && key.chars().all(|c| c.is_ascii_alphanumeric() || c == '_')
+}
+
+/// `.env` lives next to the repo/config root (not inside `config/` when standard layout).
+fn dotenv_path_for(config_path: &Path) -> PathBuf {
+    let parent = config_path
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    if parent.file_name().and_then(|n| n.to_str()) == Some("config") {
+        parent
+            .parent()
+            .filter(|p| !p.as_os_str().is_empty())
+            .unwrap_or_else(|| Path::new("."))
+            .join(".env")
+    } else {
+        parent.join(".env")
+    }
+}
+
+fn dotenv_unquote(raw: &str) -> String {
+    let v = raw.trim();
+    if v.len() >= 2 && v.starts_with('"') && v.ends_with('"') {
+        v[1..v.len() - 1]
+            .replace("\\\"", "\"")
+            .replace("\\\\", "\\")
+    } else if v.len() >= 2 && v.starts_with('\'') && v.ends_with('\'') {
+        v[1..v.len() - 1].to_string()
+    } else {
+        v.to_string()
+    }
+}
+
+fn dotenv_quote(value: &str) -> String {
+    if value
+        .chars()
+        .any(|c| c.is_whitespace() || matches!(c, '#' | '"' | '\''))
+    {
+        format!("\"{}\"", value.replace('\\', "\\\\").replace('"', "\\\""))
+    } else {
+        value.to_string()
+    }
+}
+
+fn parse_dotenv_line(line: &str) -> Option<(String, String)> {
+    let trimmed = line.trim();
+    if trimmed.is_empty() || trimmed.starts_with('#') {
+        return None;
+    }
+    let content = trimmed.strip_prefix("export ").unwrap_or(trimmed);
+    let (key, value) = content.split_once('=')?;
+    let key = key.trim();
+    if !is_valid_env_key(key) {
+        return None;
+    }
+    Some((key.to_string(), dotenv_unquote(value)))
+}
+
+/// Load `.env` values into the process env without overriding explicit env vars.
+fn load_dotenv(config_path: &Path) {
+    let path = dotenv_path_for(config_path);
+    let Ok(text) = std::fs::read_to_string(&path) else {
+        return;
+    };
+    for line in text.lines() {
+        if let Some((key, value)) = parse_dotenv_line(line) {
+            if std::env::var_os(&key).is_none() {
+                std::env::set_var(&key, value);
             }
         }
     }
+}
+
+fn write_dotenv(path: &Path, updates: &BTreeMap<String, String>) -> Result<()> {
+    if updates.is_empty() {
+        return Ok(());
+    }
+    if let Some(parent) = path.parent() {
+        if !parent.as_os_str().is_empty() {
+            std::fs::create_dir_all(parent)?;
+        }
+    }
+    let existing = std::fs::read_to_string(path).unwrap_or_default();
+    let mut lines: Vec<String> = existing.lines().map(str::to_string).collect();
+    for (key, value) in updates {
+        if !is_valid_env_key(key) {
+            bail!("invalid env key: {key}");
+        }
+        if value.contains('\n') || value.contains('\r') {
+            bail!("env value for {key} must be single-line");
+        }
+        let new_line = format!("{key}={}", dotenv_quote(value));
+        let mut replaced = false;
+        for line in &mut lines {
+            if let Some((k, _)) = parse_dotenv_line(line) {
+                if k == *key {
+                    *line = new_line.clone();
+                    replaced = true;
+                    break;
+                }
+            }
+        }
+        if !replaced {
+            lines.push(new_line);
+        }
+    }
+    let mut out = lines.join("\n");
+    out.push('\n');
+    std::fs::write(path, out)?;
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    }
+    Ok(())
+}
+
+fn validate_http_url(field: &str, raw: &str) -> Result<String> {
+    let trimmed = raw.trim();
+    if trimmed.is_empty() {
+        bail!("{field} must not be empty");
+    }
+    let parsed = url::Url::parse(trimmed)
+        .map_err(|e| anyhow::anyhow!("{field} {trimmed:?} is invalid: {e}"))?;
+    if !matches!(parsed.scheme(), "http" | "https") || parsed.host_str().is_none() {
+        bail!("{field} must be an http(s) URL with a host");
+    }
+    Ok(trimmed.trim_end_matches('/').to_string())
+}
+
+fn env_nonempty(key: &str) -> Option<String> {
+    env_lookup(key).filter(|v| !v.trim().is_empty())
 }
 
 fn load_or_prompt_config(path: &Path) -> Result<AppConfig> {
@@ -488,23 +744,75 @@ fn load_or_prompt_config(path: &Path) -> Result<AppConfig> {
         model: None,
         base_url: None,
         scope_hosts: None,
+        caido_url: None,
+        caido_token: None,
+        searxng_url: None,
+        searxng_secret: None,
+        env: Vec::new(),
+        start_docker: false,
+        no_docker: false,
         skill_dirs: Vec::new(),
     };
-    let cfg = write_onboard_config(path, &args)?;
-    Ok(cfg)
+    let outcome = write_onboard_config(path, &args)?;
+    if outcome.start_docker {
+        post_setup_docker(&outcome, true);
+    }
+    let refreshed = AppConfig::load_from_path(path, &env_lookup).ok();
+    Ok(refreshed.unwrap_or(outcome.cfg))
 }
 
 fn cmd_onboard(path: &Path, args: OnboardArgs) -> Result<()> {
+    let interactive = !is_non_interactive(args.non_interactive);
     if path.exists() && !args.force {
         let cfg = AppConfig::load_from_path(path, &env_lookup)
             .with_context(|| format!("existing config {} is invalid", path.display()))?;
         println!("Config already exists and is valid: {}", path.display());
         println!("{}", config_summary(&cfg));
+        let mut env_vars = BTreeMap::new();
+        for (key, value) in [
+            ("SEARXNG_SECRET", args.searxng_secret.as_deref()),
+            ("CAIDO_ACCESS_TOKEN", args.caido_token.as_deref()),
+        ] {
+            if let Some(value) = value.map(str::trim).filter(|v| !v.is_empty()) {
+                env_vars.insert(key.to_string(), value.to_string());
+            }
+        }
+        if !env_vars.is_empty() {
+            write_dotenv(&dotenv_path_for(path), &env_vars)?;
+            load_dotenv(path);
+        }
+        if args.start_docker && !args.no_docker {
+            let outcome = OnboardOutcome {
+                cfg: cfg.clone(),
+                env_vars,
+                dotenv_path: None,
+                start_docker: true,
+            };
+            post_setup_docker(&outcome, true);
+        } else if interactive && !args.no_docker {
+            let names: Vec<String> = deep_eye_tools::container::DEFAULT_CONTAINERS
+                .iter()
+                .map(|s| s.to_string())
+                .collect();
+            let status = deep_eye_tools::container::docker_status(
+                &deep_eye_tools::container::docker_bin(),
+                &cfg.tools.container.image,
+                &names,
+            );
+            print_docker_status(&status, &cfg.redactor(&env_lookup));
+        }
         return Ok(());
     }
-    let cfg = write_onboard_config(path, &args)?;
+    let outcome = write_onboard_config(path, &args)?;
+    let cfg = &outcome.cfg;
     println!("Config saved: {}", path.display());
-    println!("{}", config_summary(&cfg));
+    if let Some(env_path) = &outcome.dotenv_path {
+        println!(
+            "Secrets saved to {} (not in YAML; loaded automatically on next run).",
+            env_path.display()
+        );
+    }
+    println!("{}", config_summary(cfg));
     if cfg
         .ai_providers
         .get("orvex")
@@ -516,10 +824,28 @@ fn cmd_onboard(path: &Path, args: OnboardArgs) -> Result<()> {
             ORVEX_API_KEY_ENV, ORVEX_API_KEY_ENV
         );
     }
+    if cfg.scanner.proxy.is_some()
+        && !outcome.env_vars.contains_key("CAIDO_ACCESS_TOKEN")
+        && env_nonempty("CAIDO_ACCESS_TOKEN").is_none()
+    {
+        eprintln!(
+            "warning: Caido proxy configured but CAIDO_ACCESS_TOKEN is not set (needed by caido MCP server)."
+        );
+    }
+    let has_integrations = cfg.scanner.proxy.is_some()
+        || cfg
+            .search
+            .searxng_url
+            .as_deref()
+            .is_some_and(|u| !u.trim().is_empty())
+        || !outcome.env_vars.is_empty();
+    if !args.no_docker && (interactive || outcome.start_docker || has_integrations) {
+        post_setup_docker(&outcome, outcome.start_docker);
+    }
     Ok(())
 }
 
-fn write_onboard_config(path: &Path, args: &OnboardArgs) -> Result<AppConfig> {
+fn write_onboard_config(path: &Path, args: &OnboardArgs) -> Result<OnboardOutcome> {
     if args.provider != "orvex" {
         bail!(
             "only provider 'orvex' is supported by Rust onboarding (got '{}')",
@@ -528,7 +854,36 @@ fn write_onboard_config(path: &Path, args: &OnboardArgs) -> Result<AppConfig> {
     }
     let non_interactive = is_non_interactive(args.non_interactive);
     let mut model = args.model.clone();
-    let mut base_url = args.base_url.clone();
+    let base_url = deep_eye_core::config::DEFAULT_ORVEX_BASE_URL;
+    if args
+        .base_url
+        .as_deref()
+        .is_some_and(|url| url.trim_end_matches('/') != base_url)
+    {
+        bail!("Orvex requires {base_url}");
+    }
+    let mut caido_url = args
+        .caido_url
+        .clone()
+        .filter(|v| !v.trim().is_empty())
+        .or_else(|| env_nonempty("CAIDO_URL"));
+    let mut caido_token = args
+        .caido_token
+        .clone()
+        .filter(|v| !v.trim().is_empty())
+        .or_else(|| env_nonempty("CAIDO_ACCESS_TOKEN"));
+    let mut searxng_url = args
+        .searxng_url
+        .clone()
+        .filter(|v| !v.trim().is_empty())
+        .or_else(|| env_nonempty("SEARXNG_URL"));
+    let mut searxng_secret = args
+        .searxng_secret
+        .clone()
+        .filter(|v| !v.trim().is_empty())
+        .or_else(|| env_nonempty("SEARXNG_SECRET"));
+    let mut start_docker = args.start_docker && !args.no_docker;
+    let mut extra_env_args = args.env.clone();
     let scope_hosts_provided = args.scope_hosts.is_some();
     let mut scope_hosts: Vec<String> = args
         .scope_hosts
@@ -540,28 +895,10 @@ fn write_onboard_config(path: &Path, args: &OnboardArgs) -> Result<AppConfig> {
         .collect();
     // Env keys are never written to disk; config references the env var.
     let key_from_env = env_lookup(ORVEX_API_KEY_ENV).filter(|v| !v.trim().is_empty());
-    let mut key_entered: Option<String> = None;
-
     if !non_interactive {
-        use dialoguer::{Confirm, Input, Password, Select};
-        println!("Deep Eye Rust onboarding (first run)");
-        let provider_idx = Select::new()
-            .with_prompt("AI provider")
-            .items(&["Orvex (OpenAI-compatible, default)"])
-            .default(0)
-            .interact()?;
-        if provider_idx != 0 {
-            bail!("unsupported provider selection");
-        }
-        let default_base = base_url
-            .clone()
-            .unwrap_or_else(deep_eye_core::config::default_orvex_base_url);
-        base_url = Some(
-            Input::new()
-                .with_prompt("Orvex API base URL")
-                .default(default_base)
-                .interact_text()?,
-        );
+        use dialoguer::{Confirm, Input, Password};
+        println!("Deep Eye  /  Setup   |   Orvex  {base_url}");
+        println!("Config: {}", path.display());
         model = Some(
             Input::new()
                 .with_prompt("Model")
@@ -575,18 +912,7 @@ fn write_onboard_config(path: &Path, args: &OnboardArgs) -> Result<AppConfig> {
         if key_from_env.is_some() {
             println!("{} detected in environment.", ORVEX_API_KEY_ENV);
         } else {
-            let key = Password::new()
-                .with_prompt(format!(
-                    "API key (input hidden; leave blank to use ${{{}}} later)",
-                    ORVEX_API_KEY_ENV
-                ))
-                .allow_empty_password(true)
-                .interact()?;
-            if !key.trim().is_empty() {
-                // Persist only in the local gitignored config file with 0600 perms;
-                // never print or log the value.
-                key_entered = Some(key.trim().to_string());
-            }
+            println!("Set {ORVEX_API_KEY_ENV} in your environment. Keys are not stored in YAML.");
         }
         if !scope_hosts_provided {
             let raw = Input::<String>::new()
@@ -600,26 +926,143 @@ fn write_onboard_config(path: &Path, args: &OnboardArgs) -> Result<AppConfig> {
                 .filter(|s| !s.is_empty())
                 .collect();
         }
-        let yes = Confirm::new()
-            .with_prompt("Enable safety defaults (tool dry-run, audit log, scope required)?")
-            .default(true)
-            .interact()?;
-        if !yes {
-            eprintln!("note: safety defaults kept enabled; edit config to change deliberately");
+        if caido_url.is_none() {
+            let raw = Input::<String>::new()
+                .with_prompt("Caido URL (optional, blank = skip)")
+                .default(String::new())
+                .allow_empty(true)
+                .interact_text()?;
+            if !raw.trim().is_empty() {
+                caido_url = Some(raw.trim().to_string());
+            }
         }
+        if caido_url.is_some() && caido_token.is_none() {
+            let raw = Password::new()
+                .with_prompt("Caido access token (optional, blank = set CAIDO_ACCESS_TOKEN later)")
+                .allow_empty_password(true)
+                .interact()?;
+            if !raw.trim().is_empty() {
+                caido_token = Some(raw.trim().to_string());
+            }
+        }
+        if searxng_url.is_none() {
+            let raw = Input::<String>::new()
+                .with_prompt("SearXNG URL (optional, blank = skip)")
+                .default(String::new())
+                .allow_empty(true)
+                .interact_text()?;
+            if !raw.trim().is_empty() {
+                searxng_url = Some(raw.trim().to_string());
+            }
+        }
+        if (searxng_url.is_some() || start_docker) && searxng_secret.is_none() {
+            let raw = Password::new()
+                .with_prompt("SearXNG secret (optional, blank = generate if starting Docker)")
+                .allow_empty_password(true)
+                .interact()?;
+            if !raw.trim().is_empty() {
+                searxng_secret = Some(raw.trim().to_string());
+            }
+        }
+        if !args.no_docker && !start_docker {
+            start_docker = Confirm::new()
+                .with_prompt("Start bundled SearXNG Docker container after setup?")
+                .default(true)
+                .interact()?;
+        }
+        loop {
+            let raw = Input::<String>::new()
+                .with_prompt("Extra tool env KEY=VALUE (blank = done)")
+                .default(String::new())
+                .allow_empty(true)
+                .interact_text()?;
+            if raw.trim().is_empty() {
+                break;
+            }
+            extra_env_args.push(raw.trim().to_string());
+        }
+        println!("Safety defaults retained. Secrets are stored in .env, never in YAML.");
     }
 
-    let mut cfg = build_onboarding_config(
-        model.as_deref().unwrap_or(""),
-        base_url.as_deref().unwrap_or(""),
-        scope_hosts,
-    );
+    if start_docker && searxng_secret.is_none() {
+        searxng_secret = Some(uuid::Uuid::new_v4().simple().to_string());
+    }
+    if start_docker && searxng_url.is_none() {
+        searxng_url = Some("http://127.0.0.1:8888".to_string());
+    }
+    let caido_url = match caido_url {
+        Some(url) => Some(validate_http_url("caido_url", &url)?),
+        None => None,
+    };
+    let searxng_url = match searxng_url {
+        Some(url) => Some(validate_http_url("searxng_url", &url)?),
+        None => None,
+    };
+    let mut env_vars = BTreeMap::new();
+    if let Some(token) = caido_token {
+        if token.contains('\n') || token.contains('\r') {
+            bail!("caido_token must be single-line");
+        }
+        env_vars.insert("CAIDO_ACCESS_TOKEN".into(), token.trim().to_string());
+    }
+    if let Some(secret) = searxng_secret {
+        if secret.contains('\n') || secret.contains('\r') {
+            bail!("searxng_secret must be single-line");
+        }
+        env_vars.insert("SEARXNG_SECRET".into(), secret.trim().to_string());
+    }
+    let mut extra_env_keys = Vec::new();
+    for entry in &extra_env_args {
+        let (key, value) = entry
+            .split_once('=')
+            .ok_or_else(|| anyhow::anyhow!("--env expects KEY=VALUE, got {entry:?}"))?;
+        let key = key.trim();
+        if !is_valid_env_key(key) {
+            bail!("invalid --env key: {key:?}");
+        }
+        if value.contains('\n') || value.contains('\r') {
+            bail!("--env value for {key} must be single-line");
+        }
+        env_vars.insert(key.to_string(), value.trim().to_string());
+        extra_env_keys.push(key.to_string());
+    }
+
+    let mut cfg = build_onboarding_config(model.as_deref().unwrap_or(""), base_url, scope_hosts);
     // Default scope allows common web ports; empty hosts means scope stays disabled.
     cfg.scope = ScopeConfig {
         enabled: !cfg.scope.allowed_hosts.is_empty(),
         allowed_ports: vec![80, 443],
         ..cfg.scope
     };
+    if let Some(url) = &caido_url {
+        cfg.scanner.proxy = Some(url.clone());
+        if !cfg.mcp_servers.iter().any(|s| s.name == "caido") {
+            cfg.mcp_servers.push(McpServerConfig {
+                name: "caido".into(),
+                command: Some("caido-mcp-server".into()),
+                args: vec!["serve".into()],
+                url: None,
+                env: BTreeMap::new(),
+                timeout_secs: 60,
+                allowed_tools: vec!["*".into()],
+            });
+        }
+        if let Some(server) = cfg.mcp_servers.iter_mut().find(|s| s.name == "caido") {
+            server.env.insert("CAIDO_URL".into(), url.clone());
+            server
+                .env
+                .insert("CAIDO_ACCESS_TOKEN".into(), "${CAIDO_ACCESS_TOKEN}".into());
+        }
+    }
+    if let Some(url) = &searxng_url {
+        cfg.search.searxng_url = Some(url.clone());
+    }
+    for key in &extra_env_keys {
+        cfg.tools
+            .container
+            .env
+            .insert(key.clone(), format!("${{{key}}}"));
+    }
     for dir in &args.skill_dirs {
         if !cfg.skill_directories.contains(dir) {
             cfg.skill_directories.push(dir.clone());
@@ -635,19 +1078,7 @@ fn write_onboard_config(path: &Path, args: &OnboardArgs) -> Result<AppConfig> {
         }
     }
     // Validate structure without requiring env key to be present yet for non-interactive CI.
-    let mut yaml = serialize_without_secrets(&cfg)?;
-    if let Some(key) = &key_entered {
-        // Inject into the locally written file only; skip if placeholder-like.
-        if !key.is_empty() {
-            let mut local = cfg.clone();
-            if let Some(p) = local.ai_providers.get_mut("orvex") {
-                p.api_key = Some(key.clone());
-            }
-            yaml = deep_eye_core::yaml::to_string(&local)
-                .map_err(|e| anyhow::anyhow!(e.to_string()))
-                .context("serialize config")?;
-        }
-    }
+    let yaml = serialize_without_secrets(&cfg)?;
     // Ensure generated YAML re-parses against the same schema.
     let reparsed: AppConfig = deep_eye_core::yaml::from_str(&yaml)
         .and_then(deep_eye_core::yaml::from_value::<AppConfig>)
@@ -658,13 +1089,157 @@ fn write_onboard_config(path: &Path, args: &OnboardArgs) -> Result<AppConfig> {
             bail!("generated base_url is empty");
         }
     }
+    let dotenv_path = if env_vars.is_empty() {
+        None
+    } else {
+        let env_path = dotenv_path_for(path);
+        write_dotenv(&env_path, &env_vars)?;
+        Some(env_path)
+    };
     std::fs::write(path, yaml)?;
-    #[cfg(unix)]
-    if key_entered.is_some() {
-        use std::os::unix::fs::PermissionsExt;
-        let _ = std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600));
+    if dotenv_path.is_some() {
+        load_dotenv(path);
     }
-    Ok(cfg)
+    Ok(OnboardOutcome {
+        cfg,
+        env_vars,
+        dotenv_path,
+        start_docker,
+    })
+}
+
+fn locate_searxng_compose() -> Option<PathBuf> {
+    if let Some(p) = std::env::var_os("DEEP_EYE_SEARXNG_COMPOSE") {
+        let p = PathBuf::from(p);
+        if p.is_file() {
+            return Some(p);
+        }
+    }
+    let candidates = [
+        PathBuf::from("docker/searxng/docker-compose.yml"),
+        PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../docker/searxng/docker-compose.yml"),
+    ];
+    candidates.into_iter().find(|p| p.is_file())
+}
+
+fn print_docker_status(
+    status: &deep_eye_tools::container::DockerStatus,
+    redactor: &SecretRedactor,
+) {
+    let error = status.error.as_deref().map(|e| redactor.redact(e));
+    if !status.cli_available {
+        println!(
+            "Docker: unavailable ({}): {}",
+            status.docker_bin,
+            error.as_deref().unwrap_or("CLI not found")
+        );
+    } else if !status.daemon_running {
+        println!(
+            "Docker: CLI found, daemon not running: {}",
+            error.as_deref().unwrap_or("unknown error")
+        );
+    } else {
+        println!(
+            "Docker: daemon running (version={})",
+            status.server_version.as_deref().unwrap_or("unknown")
+        );
+    }
+    println!(
+        "Docker image {}: {}",
+        status.image,
+        match status.image_present {
+            Some(true) => "present",
+            Some(false) => "missing (build: scripts/build-kali-tools.sh)",
+            None => "unknown",
+        }
+    );
+    for container in &status.containers {
+        println!(
+            "Container {}: {} ({})",
+            container.name,
+            if container.running {
+                "running"
+            } else {
+                "not running"
+            },
+            container.status
+        );
+    }
+}
+
+fn post_setup_docker(outcome: &OnboardOutcome, start_compose: bool) {
+    let cfg = &outcome.cfg;
+    let mut redactor = cfg.redactor(&env_lookup);
+    for (key, value) in &outcome.env_vars {
+        let lower = key.to_ascii_lowercase();
+        if lower.contains("token")
+            || lower.contains("key")
+            || lower.contains("secret")
+            || lower.contains("password")
+        {
+            redactor.register(value.as_str());
+        }
+    }
+    let bin = deep_eye_tools::container::docker_bin();
+    if start_compose {
+        match locate_searxng_compose() {
+            Some(compose_path) => {
+                let mut env = outcome.env_vars.clone();
+                if let Some(secret) = env_nonempty("SEARXNG_SECRET") {
+                    env.entry("SEARXNG_SECRET".into()).or_insert(secret);
+                }
+                if !env.contains_key("SEARXNG_SECRET") {
+                    eprintln!(
+                        "warning: SEARXNG_SECRET is not set; cannot start bundled SearXNG container"
+                    );
+                } else {
+                    let args = vec![
+                        "compose".to_string(),
+                        "-f".to_string(),
+                        compose_path.to_string_lossy().into_owned(),
+                        "up".to_string(),
+                        "-d".to_string(),
+                    ];
+                    match deep_eye_tools::container::run_docker_command(
+                        &bin,
+                        &args,
+                        &env,
+                        Duration::from_secs(120),
+                    ) {
+                        Ok(out) if out.success() => {
+                            println!("Docker compose: bundled SearXNG start requested.");
+                        }
+                        Ok(out) => {
+                            let raw = if !out.stderr.trim().is_empty() {
+                                &out.stderr
+                            } else {
+                                &out.stdout
+                            };
+                            let msg = redactor.redact(raw.trim());
+                            eprintln!(
+                                "warning: docker compose up failed: {}",
+                                msg.chars().take(300).collect::<String>()
+                            );
+                        }
+                        Err(e) => {
+                            eprintln!("warning: docker compose up failed: {}", redactor.redact(&e));
+                        }
+                    }
+                }
+            }
+            None => {
+                eprintln!(
+                    "warning: bundled SearXNG compose file not found (set DEEP_EYE_SEARXNG_COMPOSE or run from repo root)"
+                );
+            }
+        }
+    }
+    let names: Vec<String> = deep_eye_tools::container::DEFAULT_CONTAINERS
+        .iter()
+        .map(|s| s.to_string())
+        .collect();
+    let status = deep_eye_tools::container::docker_status(&bin, &cfg.tools.container.image, &names);
+    print_docker_status(&status, &redactor);
 }
 
 fn config_summary(cfg: &AppConfig) -> String {
@@ -685,6 +1260,19 @@ fn config_summary(cfg: &AppConfig) -> String {
     lines.push(format!(
         "safety.dry_run_tools={} require_scope_allowlist={} audit_log={:?}",
         cfg.safety.dry_run_tools, cfg.safety.require_scope_allowlist, cfg.safety.audit_log_path
+    ));
+    lines.push(format!(
+        "integrations.caido_proxy_configured={} searxng_configured={} mcp_servers={:?} tools.image={}",
+        cfg.scanner.proxy.is_some(),
+        cfg.search
+            .searxng_url
+            .as_deref()
+            .is_some_and(|u| !u.trim().is_empty()),
+        cfg.mcp_servers
+            .iter()
+            .map(|s| s.name.as_str())
+            .collect::<Vec<_>>(),
+        cfg.tools.container.image
     ));
     lines.join("\n")
 }
@@ -711,12 +1299,17 @@ fn cmd_config(path: &Path, args: ConfigArgs) -> Result<()> {
 }
 
 fn skills_from_config(cfg: &AppConfig) -> Result<SkillLoader> {
+    Ok(discover_skills(cfg, |warning| {
+        eprintln!("skills warning: {warning}")
+    }))
+}
+
+fn discover_skills(cfg: &AppConfig, warn: impl Fn(String)) -> SkillLoader {
     let mut loader = SkillLoader::from_config_dirs(&cfg.skill_directories);
-    let warnings = loader.discover();
-    for w in warnings {
-        eprintln!("skills warning: {w}");
+    for warning in loader.discover() {
+        warn(warning);
     }
-    Ok(loader)
+    loader
 }
 
 fn cmd_skills(path: &Path, args: SkillsArgs) -> Result<()> {
@@ -811,7 +1404,34 @@ async fn build_mcp_client(server: &McpServerConfig) -> Result<Box<dyn McpClient>
 
 async fn cmd_agent(path: &Path, args: AgentArgs) -> Result<()> {
     let cfg = load_or_prompt_config(path)?;
-    let router = build_router(&cfg, &env_lookup).map_err(|e| anyhow::anyhow!(e.to_string()))?;
+    let json = args.json;
+    let report = run_agent(&cfg, args, &|_| {}, |warning| {
+        eprintln!("skills warning: {warning}")
+    })
+    .await?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    } else {
+        println!("session: {}", report.session_id);
+        println!("status: {}", report.status);
+        println!("summary: {}", report.summary);
+        for step in &report.steps {
+            println!(
+                "step {}: tool={:?} allowed={} observation={}",
+                step.step, step.tool, step.allowed, step.observation
+            );
+        }
+    }
+    Ok(())
+}
+
+async fn run_agent(
+    cfg: &AppConfig,
+    args: AgentArgs,
+    progress: &(dyn Fn(AgentEvent) + Send + Sync),
+    warn: impl Fn(String),
+) -> Result<AgentReport> {
+    let router = build_router(cfg, &env_lookup).map_err(|e| anyhow::anyhow!(e.to_string()))?;
     let redactor = cfg.redactor(&env_lookup);
     // Use first provider adapter as the agent LLM (router handles failover inside).
     let llm: Arc<dyn deep_eye_ai::LlmProvider> = Arc::new(router);
@@ -834,12 +1454,42 @@ async fn cmd_agent(path: &Path, args: AgentArgs) -> Result<()> {
     if cfg.safety.max_tool_calls_per_run > 0 {
         registry = registry.with_call_budget(cfg.safety.max_tool_calls_per_run as usize);
     }
-    registry.register(Arc::new(HttpGetTool::with_scope(
-        Some(scope.clone()),
-        dry_run,
-    )));
-    registry.register(Arc::new(ScopeCheckTool::new(scope)));
+    let http_tool = HttpGetTool::with_scope(Some(scope.clone()), dry_run)
+        .with_proxy(cfg.scanner.proxy.as_deref())
+        .map_err(|e| anyhow::anyhow!("scanner.proxy: {e}"))?;
+    registry.register(Arc::new(http_tool));
+    registry.register(Arc::new(ScopeCheckTool::new(scope.clone())));
     registry.register(Arc::new(TechDetectTool));
+    registry.register(Arc::new(SearxngSearchTool::new(
+        cfg.search.searxng_url.clone(),
+        dry_run,
+        redactor.clone(),
+    )));
+    // Every curated pentest tool runs through the hardened Kali container:
+    // scope-gated before spawn, redacted, dry-run aware and offline-by-default
+    // when the tool metadata says it needs no network.
+    let mut base_runtime = deep_eye_tools::container::ContainerRuntime::new();
+    base_runtime.image = cfg.tools.container.image.clone();
+    base_runtime.memory = cfg.tools.container.memory.clone();
+    base_runtime.cpus = cfg.tools.container.cpus.clone();
+    base_runtime.pids_limit = cfg.tools.container.pids_limit;
+    base_runtime.output_cap = cfg.tools.container.output_cap_bytes;
+    base_runtime.env = cfg.tools.container.env.clone();
+    for meta in deep_eye_tools::container::TOOL_REGISTRY {
+        let mut runtime = base_runtime.clone();
+        runtime.network = if cfg.tools.container.network == "none" || !meta.needs_network {
+            "none"
+        } else {
+            "bridge"
+        }
+        .into();
+        runtime.redactor = redactor.clone();
+        if let Ok(tool) =
+            deep_eye_tools::container::ContainerTool::new(runtime, scope.clone(), meta.name)
+        {
+            registry.register(Arc::new(tool.with_dry_run(dry_run)));
+        }
+    }
     let registry = Arc::new(registry);
     let memory: Arc<dyn MemoryStore> = match cfg.memory_path.as_deref() {
         Some(p) if !p.is_empty() => Arc::new(
@@ -848,10 +1498,10 @@ async fn cmd_agent(path: &Path, args: AgentArgs) -> Result<()> {
         ),
         _ => Arc::new(SqliteMemory::in_memory().map_err(|e| anyhow::anyhow!(e))?),
     };
-    let skills = Arc::new(skills_from_config(&cfg)?);
+    let skills = Arc::new(discover_skills(cfg, warn));
     // Runtime catalog: registered modules + host/container tools + configured MCP servers.
     let modules = deep_eye_engine::modules::registry();
-    let tool_names = ["scope_check", "http_get", "tech_detect"]
+    let tool_names = ["scope_check", "http_get", "tech_detect", "searxng_search"]
         .into_iter()
         .map(String::from)
         .chain(
@@ -864,7 +1514,7 @@ async fn cmd_agent(path: &Path, args: AgentArgs) -> Result<()> {
         .with_tools(tool_names)
         .with_modules(modules.ids().into_iter().map(|s| s.to_string()))
         .with_mcp(mcp_servers, Vec::<String>::new())
-        .with_context(["http", "offline"]);
+        .with_context(["http", "offline", "container"]);
     // Brain: cross-session lessons keyed by the target's technology label, so
     // nothing target-identifying lands in the store.
     let brain: Arc<dyn deep_eye_core::brain::Brain> = match cfg.brain_path.as_deref() {
@@ -896,24 +1546,7 @@ async fn cmd_agent(path: &Path, args: AgentArgs) -> Result<()> {
                 .unwrap_or_default()
         }),
     };
-    let report = agent
-        .run(opts)
-        .await
-        .map_err(|e| anyhow::anyhow!(e.to_string()))?;
-    if args.json {
-        println!("{}", serde_json::to_string_pretty(&report)?);
-    } else {
-        println!("session: {}", report.session_id);
-        println!("status: {}", report.status);
-        println!("summary: {}", report.summary);
-        for step in &report.steps {
-            println!(
-                "step {}: tool={:?} allowed={} observation={}",
-                step.step, step.tool, step.allowed, step.observation
-            );
-        }
-    }
-    Ok(())
+    Ok(agent.run_with_progress(opts, progress).await?)
 }
 
 fn uuid_simple() -> String {
@@ -976,8 +1609,39 @@ fn chrono_stamp() -> String {
     format!("{secs}")
 }
 
-async fn cmd_scan(cli: &Cli, args: ScanArgs) -> Result<()> {
+async fn cmd_scan(cli: &Cli, mut args: ScanArgs) -> Result<()> {
     let cfg = load_or_prompt_config(&cli.config)?;
+    let json = args.json || cli.json;
+    args.scope_nl = args.scope_nl.take().or_else(|| cli.scope_nl.clone());
+    args.retest_new = args.retest_new.take().or_else(|| cli.retest_new.clone());
+    args.formats = args.formats.take().or_else(|| cli.formats.clone());
+    let results = run_scan(&cli.config, &cfg, args, |message, warning| {
+        if warning {
+            eprintln!("{message}");
+        } else {
+            println!("{message}");
+        }
+    })
+    .await?;
+    if json {
+        println!("{}", serde_json::to_string_pretty(&results)?);
+    } else {
+        println!(
+            "Target: {}\nVulnerabilities: {}\nURLs crawled: {}",
+            results.target,
+            results.vulnerabilities.len(),
+            results.urls_crawled
+        );
+    }
+    Ok(())
+}
+
+async fn run_scan(
+    config_path: &Path,
+    cfg: &AppConfig,
+    args: ScanArgs,
+    notify: impl Fn(String, bool),
+) -> Result<ScanResults> {
     let target = args
         .url
         .clone()
@@ -987,7 +1651,7 @@ async fn cmd_scan(cli: &Cli, args: ScanArgs) -> Result<()> {
         bail!("URL must start with http:// or https://");
     }
     let mut app = cfg.clone();
-    if let Some(nl) = args.scope_nl.as_ref().or(cli.scope_nl.as_ref()) {
+    if let Some(nl) = args.scope_nl.as_ref() {
         deep_eye_engine::scope_nl::apply_nl_scope(&mut app.scope, nl);
     }
     let llm: Option<Arc<dyn deep_eye_ai::LlmProvider>> = {
@@ -1001,7 +1665,7 @@ async fn cmd_scan(cli: &Cli, args: ScanArgs) -> Result<()> {
     let mut engine =
         ScanEngine::from_app_config(&target, &app, llm).map_err(|e| anyhow::anyhow!(e))?;
     // Apply engine config from YAML (full Python parity fields) when present.
-    if let Ok(yaml) = std::fs::read_to_string(&cli.config) {
+    if let Ok(yaml) = std::fs::read_to_string(config_path) {
         if let Ok(value) = deep_eye_core::yaml::from_str(&yaml) {
             apply_engine_view_from_yaml(&mut engine.config, &value);
         }
@@ -1012,27 +1676,29 @@ async fn cmd_scan(cli: &Cli, args: ScanArgs) -> Result<()> {
             full_scan: false,
             quick_scan: false,
             scan_subdomains: false,
-            scope_nl: args.scope_nl.clone().or(cli.scope_nl.clone()),
+            scope_nl: args.scope_nl.clone(),
         })
         .await;
     let mut results = results;
-    if let Some(baseline_path) = args.retest_new.as_ref().or(cli.retest_new.as_ref()) {
+    if let Some(baseline_path) = args.retest_new.as_ref() {
         let baseline =
             deep_eye_engine::diff::load_scan_json(baseline_path).map_err(|e| anyhow::anyhow!(e))?;
         let before = results.vulnerabilities.len();
         results = deep_eye_engine::engine::apply_retest_new(results, &baseline);
-        eprintln!(
-            "Retest-new: kept {}/{} new findings vs {}",
-            results.vulnerabilities.len(),
-            before,
-            baseline_path
+        notify(
+            format!(
+                "Retest-new: kept {}/{} new findings vs {}",
+                results.vulnerabilities.len(),
+                before,
+                baseline_path
+            ),
+            true,
         );
     }
     let value = serde_json::to_value(&results)?;
     let formats_list: Vec<String> = args
         .formats
         .clone()
-        .or(cli.formats.clone())
         .map(|s| {
             s.split(',')
                 .map(|x| x.trim().to_string())
@@ -1046,21 +1712,11 @@ async fn cmd_scan(cli: &Cli, args: ScanArgs) -> Result<()> {
         .await
     {
         match res {
-            Ok(()) => println!("report saved: {path}"),
-            Err(e) => eprintln!("report failed {path}: {e}"),
+            Ok(()) => notify(format!("report saved: {path}"), false),
+            Err(e) => notify(format!("report failed {path}: {e}"), true),
         }
     }
-    if args.json || cli.json {
-        println!("{}", serde_json::to_string_pretty(&value)?);
-    } else {
-        println!(
-            "Target: {}\nVulnerabilities: {}\nURLs crawled: {}",
-            results.target,
-            results.vulnerabilities.len(),
-            results.urls_crawled
-        );
-    }
-    Ok(())
+    Ok(results)
 }
 
 fn apply_engine_view_from_yaml(view: &mut EngineConfigView, value: &deep_eye_core::yaml::Value) {
@@ -1315,18 +1971,34 @@ fn cmd_vulndb(args: VulndbArgs) -> Result<()> {
             tech,
             cve,
             category,
+            port,
         } => {
             let category = category
                 .map(|c| c.parse::<deep_eye_engine::attack_chains::Category>())
                 .transpose()
                 .map_err(|e| anyhow::anyhow!(e.to_string()))?;
             let kb = deep_eye_engine::attack_chains::AttackChainKb::load_default();
-            let chains = kb.filter(tech.as_deref(), cve.as_deref(), category);
+            let mut chains = kb.filter(tech.as_deref(), cve.as_deref(), category);
+            if let Some(port) = port {
+                let port_ids: std::collections::BTreeSet<&str> = kb
+                    .by_port(port)
+                    .into_iter()
+                    .map(|c| c.id.as_str())
+                    .collect();
+                chains.retain(|c| port_ids.contains(c.id.as_str()));
+            }
+            let port_technologies = port
+                .map(deep_eye_core::tech::port_technologies)
+                .unwrap_or(&[]);
+            let port_service = port.and_then(deep_eye_core::tech::port_service);
             println!(
                 "{}",
                 serde_json::to_string_pretty(&serde_json::json!({
                     "count": chains.len(),
                     "errors": kb.errors(),
+                    "port": port,
+                    "port_service": port_service,
+                    "port_technologies": port_technologies,
                     "chains": chains,
                 }))?
             );
@@ -1446,7 +2118,7 @@ fn cmd_vulndb_status(catalog: &Path) -> Result<()> {
     Ok(())
 }
 
-fn cmd_tools(args: ToolsArgs) -> Result<()> {
+fn cmd_tools(config_path: &Path, args: ToolsArgs) -> Result<()> {
     match args.action {
         ToolsAction::List => {
             let specs = deep_eye_tools::container::tool_specs();
@@ -1482,6 +2154,37 @@ fn cmd_tools(args: ToolsArgs) -> Result<()> {
                 "stdout:\n{}\nstderr:\n{}\nstatus: {:?}",
                 out.stdout, out.stderr, out.status
             );
+        }
+        ToolsAction::Status { containers } => {
+            let cfg = AppConfig::load_from_path(config_path, &|key: &str| {
+                env_lookup(key).or_else(|| Some("unused".to_string()))
+            })
+            .ok();
+            let image = cfg
+                .as_ref()
+                .map(|c| c.tools.container.image.clone())
+                .unwrap_or_else(|| deep_eye_tools::container::DEFAULT_IMAGE.to_string());
+            let names: Vec<String> = if containers.is_empty() {
+                deep_eye_tools::container::DEFAULT_CONTAINERS
+                    .iter()
+                    .map(|s| s.to_string())
+                    .collect()
+            } else {
+                containers
+            };
+            let status = deep_eye_tools::container::docker_status(
+                &deep_eye_tools::container::docker_bin(),
+                &image,
+                &names,
+            );
+            let redactor = cfg
+                .as_ref()
+                .map(|c| c.redactor(&env_lookup))
+                .unwrap_or_default();
+            println!("{}", serde_json::to_string_pretty(&status)?);
+            if let Some(err) = &status.error {
+                eprintln!("docker: {}", redactor.redact(err));
+            }
         }
     }
     Ok(())
@@ -1540,6 +2243,17 @@ impl deep_eye_mcp::McpServer for EngineMcpServer {
                 input_schema: serde_json::json!({"type":"object","properties":{"cve_id":{"type":"string"}},"required":["cve_id"]}),
             },
         ];
+        let searx = SearxngSearchTool::new(
+            self.config.search.searxng_url.clone(),
+            false,
+            self.config.redactor(&env_lookup),
+        );
+        let searx_spec = searx.spec();
+        tools.push(deep_eye_mcp::McpToolInfo {
+            name: searx_spec.name,
+            description: searx_spec.description,
+            input_schema: searx_spec.input_schema,
+        });
         for s in deep_eye_tools::container::tool_specs() {
             tools.push(deep_eye_mcp::McpToolInfo {
                 name: s.name,
@@ -1547,7 +2261,6 @@ impl deep_eye_mcp::McpServer for EngineMcpServer {
                 input_schema: s.input_schema,
             });
         }
-        let _ = &self.config;
         Ok(tools)
     }
 
@@ -1656,8 +2369,25 @@ impl deep_eye_mcp::McpServer for EngineMcpServer {
                     deep_eye_engine::cve::attach_reference_links(id)
                 ))
             }
+            "searxng_search" => {
+                let tool = SearxngSearchTool::new(
+                    self.config.search.searxng_url.clone(),
+                    false,
+                    self.config.redactor(&env_lookup),
+                );
+                let out = tool.execute(arguments).await.map_err(|e| match e {
+                    deep_eye_tools::ToolError::InvalidArgs { .. } => {
+                        deep_eye_mcp::McpError::Protocol(e.to_string())
+                    }
+                    deep_eye_tools::ToolError::Denied { .. } => {
+                        deep_eye_mcp::McpError::Denied(e.to_string())
+                    }
+                    _ => deep_eye_mcp::McpError::Transport(e.to_string()),
+                })?;
+                Ok(out.data)
+            }
             other => {
-                if deep_eye_tools::container::metadata(other).is_some() {
+                if let Some(meta) = deep_eye_tools::container::metadata(other) {
                     let target = arguments
                         .get("target")
                         .and_then(|v| v.as_str())
@@ -1678,7 +2408,9 @@ impl deep_eye_mcp::McpServer for EngineMcpServer {
                                 .collect()
                         })
                         .unwrap_or_default();
-                    let rt = deep_eye_tools::container::ContainerRuntime::new();
+                    let mut rt = deep_eye_tools::container::ContainerRuntime::new();
+                    rt.network = if meta.needs_network { "bridge" } else { "none" }.into();
+                    rt.redactor = self.config.redactor(&env_lookup);
                     let out = rt
                         .run(scope, other, target, &extra, None)
                         .map_err(|e| deep_eye_mcp::McpError::Denied(e.to_string()))?;
@@ -1844,7 +2576,7 @@ fn cmd_catalog(config_path: &Path, args: CatalogArgs) -> Result<()> {
             let cfg = load_or_prompt_config(config_path)?;
             let mut loader = skills_from_config(&cfg)?;
             // Build the runtime catalog from the module registry + container tools + MCP config.
-            let tool_names = ["scope_check", "http_get", "tech_detect"]
+            let tool_names = ["scope_check", "http_get", "tech_detect", "searxng_search"]
                 .into_iter()
                 .map(String::from)
                 .chain(
@@ -1855,7 +2587,7 @@ fn cmd_catalog(config_path: &Path, args: CatalogArgs) -> Result<()> {
             let mut catalog = deep_eye_skills::Catalog::new()
                 .with_tools(tool_names)
                 .with_modules(modules.ids().into_iter().map(|s| s.to_string()))
-                .with_context(["http", "offline"]);
+                .with_context(["http", "offline", "container"]);
             // Knowledge available to skills: repo docs plus attack-chain corpus refs.
             let chain_kb = deep_eye_engine::attack_chains::AttackChainKb::load_default();
             let chain_refs: Vec<String> = chain_kb

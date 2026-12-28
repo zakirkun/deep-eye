@@ -3,13 +3,14 @@
 ## Cutting a release
 
 ```bash
-git tag -a v1.5.0 -m "v1.5.0"
+git tag -a v1.5.0 -m "v1.5.0 (Kagura)" -m "Stable v1 release, codename Kagura."
 git push origin v1.5.0
 ```
 
 `.github/workflows/release.yml` builds every target, uploads the archives plus
-`SHA256SUMS`, and publishes a GitHub release (prerelease when the tag contains
-`-rc`). `workflow_dispatch` runs the build matrix without publishing.
+`SHA256SUMS`, and publishes a GitHub release named
+`Deep Eye <tag> (Kagura)` (prerelease when the tag contains `-rc`).
+`workflow_dispatch` runs the build matrix without publishing.
 
 | Target | Runner | Asset |
 |---|---|---|
@@ -60,9 +61,8 @@ python3 -m http.server 8931 &
 DEEP_EYE_BASE_URL=http://127.0.0.1:8931 DEEP_EYE_PREFIX=/tmp/prefix sh scripts/install.sh
 ```
 
-## Pushing workflow changes
+## Workflow scope
 
-The GitHub token in this environment lacks the `workflow` scope, so pushes that
-touch `.github/workflows/*` are rejected. Push those commits over SSH
-(`git@github.com:zakirkun/deep-eye.git`) or refresh the token with
-`gh auth refresh -h github.com -s workflow`.
+Pushing changes under `.github/workflows/*` requires a GitHub token with the
+`workflow` scope. If the active credential lacks it, refresh it with
+`gh auth refresh -h github.com -s workflow` or push over SSH.

@@ -1,0 +1,61 @@
+id: ac-0139-android-strandhogg
+name: Android task hijacking via malicious activity stack
+category: mobile
+tech_stack:
+- product: Android
+  vendor: Google
+  versions: "< 8.0 (API 26) affected versions"
+cve_ids:
+- CVE-2020-0096
+prerequisites:
+- Malicious app installed on the same device
+- Target activity allows task reparenting or has task affinity set
+- User launches the victim app after installing the malicious app
+stages:
+- phase: recon
+  summary: Inspect target app task and activity configuration.
+  observables:
+  - Exported activities with taskAffinity
+  - Launch modes allowing reparenting
+- phase: initial-access
+  summary: Trick user into installing a malicious lure app.
+  observables:
+  - Sideloaded application package
+  - Unknown installer source warning
+- phase: execution
+  summary: Malicious activity is inserted into the victim task.
+  observables:
+  - Victim app task contains foreign activity
+  - Overlay login screen rendered by attacker component
+- phase: impact
+  summary: Credential capture through hijacked login flow.
+  observables:
+  - Credentials submitted to unexpected package
+  - Outbound traffic from attacker package
+detection:
+  sigma_rules:
+  - Android Task Affinity Hijack Observed
+  - Sideloaded Application With Accessibility Permissions
+  - Authentication Activity Rendered By Unexpected Package
+  attack_techniques:
+  - T1417
+  - T1409
+  log_sources:
+  - Android logcat
+  - MDM application inventory
+  - EDR mobile telemetry
+hardening:
+- Patch Android devices to current security level
+- Restrict sideloading and verify app signatures
+- Use FLAG_SECURE on sensitive screens
+mitigation:
+- Disable task reparenting on sensitive activities
+- Mobile threat defense policy for unknown installers
+- Phishing-resistant authentication within banking apps
+references:
+  - https://nvd.nist.gov/vuln/detail/CVE-2020-0096
+  - https://attack.mitre.org/techniques/T1417/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; test devices must be owned or explicitly authorized.

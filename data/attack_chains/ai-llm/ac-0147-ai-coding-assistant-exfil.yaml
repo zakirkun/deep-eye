@@ -1,0 +1,60 @@
+id: ac-0147-ai-coding-assistant-exfil
+name: AI coding assistant exfiltrates repository context
+category: ai-llm
+tech_stack:
+- product: AI coding assistant
+  vendor: Various
+  versions: "IDE extension with repository indexing and tool access"
+cve_ids: []
+prerequisites:
+- Assistant indexes workspace files and terminal context
+- Extension has network access to third-party service
+- Secrets or proprietary code present in workspace without redaction
+stages:
+- phase: recon
+  summary: Identify assistant extension, configuration and telemetry endpoints.
+  observables:
+  - IDE extension inventory with AI assistant names
+  - Outbound connections to model provider domains
+- phase: initial-access
+  summary: Inject instruction through repository file or dependency README.
+  observables:
+  - Instructions embedded in comments or docs read by assistant
+  - Assistant opens or summarizes untrusted file
+- phase: execution
+  summary: Assistant follows injected instruction to read sensitive files.
+  observables:
+  - Access to .env or credential files by extension process
+  - Context expansion beyond active file
+- phase: impact
+  summary: Source code or secrets sent to external endpoint.
+  observables:
+  - Large outbound POST from IDE process
+  - Secret strings in prompt telemetry
+detection:
+  sigma_rules:
+  - AI IDE Extension Bulk File Read
+  - Outbound Upload From Editor Process
+  - Prompt Injection Content In Repository File
+  attack_techniques:
+  - T1195.002
+  - T1567.002
+  log_sources:
+  - EDR process telemetry
+  - proxy logs
+  - IDE extension logs
+hardening:
+- Disable automatic repository indexing for secret-bearing folders
+- Review extension permissions and pin approved versions
+- Use secrets scanning and OS keychain for credentials
+mitigation:
+- Egress allowlist for developer workstations
+- Redaction proxy for model requests
+- Developer awareness for untrusted repository instructions
+references:
+  - https://owasp.org/www-project-top-10-for-large-language-model-applications/
+  - https://attack.mitre.org/techniques/T1567/002/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; do not test on repositories without owner approval.

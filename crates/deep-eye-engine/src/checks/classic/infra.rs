@@ -244,7 +244,10 @@ pub fn high_risk_port(port: u16) -> Option<&'static str> {
 pub fn parse_open_port_finding(host: &str, port: u16, banner: Option<&str>) -> Vuln {
     let (severity, service) = match high_risk_port(port) {
         Some(s) => ("high", s),
-        None => ("info", "unknown"),
+        None => (
+            "info",
+            deep_eye_core::tech::port_service(port).unwrap_or("unknown"),
+        ),
     };
     let mut v = Vuln::new(
         "Open Port",
@@ -255,6 +258,13 @@ pub fn parse_open_port_finding(host: &str, port: u16, banner: Option<&str>) -> V
     );
     v.parameter = Some("TCP port".into());
     v.payload = Some(port.to_string());
+    v.extra.insert("port".into(), serde_json::json!(port));
+    v.extra.insert("service".into(), serde_json::json!(service));
+    let technologies = deep_eye_core::tech::port_technologies(port);
+    if !technologies.is_empty() {
+        v.extra
+            .insert("technologies".into(), serde_json::json!(technologies));
+    }
     v
 }
 

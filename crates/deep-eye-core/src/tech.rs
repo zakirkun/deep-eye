@@ -101,8 +101,20 @@ const SYNONYMS: &[(&str, &str, &str)] = &[
     ("nodejs", "nodejs", "node.js"),
     ("mysql", "mysql", "mysql"),
     ("postgresql", "postgresql", "postgresql"),
+    ("microsoft", "microsoft", "windows"),
     ("redis", "redis", "redis"),
     ("mongodb", "mongodb", "mongodb"),
+    ("mssql", "microsoft", "sql_server"),
+    ("oracle", "oracle", "oracle_database"),
+    ("docker", "docker", "docker_engine"),
+    ("kibana", "elastic", "kibana"),
+    ("elasticsearch", "elastic", "elasticsearch"),
+    ("couchdb", "apache", "couchdb"),
+    ("kubernetes", "kubernetes", "kubernetes"),
+    ("weblogic", "oracle", "weblogic_server"),
+    ("cassandra", "apache", "cassandra"),
+    ("prometheus", "prometheus", "prometheus"),
+    ("memcached", "memcached", "memcached"),
 ];
 
 /// Resolve a normalized name to `(vendor, product)`.
@@ -157,9 +169,113 @@ pub fn parse_product_version(s: &str) -> Option<(&str, &str)> {
     Some((product, &rest[..end]))
 }
 
+/// Common TCP port -> service label. Offline static table; no probing.
+pub fn port_service(port: u16) -> Option<&'static str> {
+    Some(match port {
+        21 => "FTP",
+        22 => "SSH",
+        23 => "Telnet",
+        25 => "SMTP",
+        53 => "DNS",
+        80 => "HTTP",
+        110 => "POP3",
+        111 => "rpcbind",
+        135 => "MS RPC",
+        139 => "NetBIOS",
+        143 => "IMAP",
+        161 => "SNMP",
+        389 => "LDAP",
+        443 => "HTTPS",
+        445 => "SMB",
+        465 => "SMTPS",
+        587 => "SMTP submission",
+        631 => "IPP/CUPS",
+        993 => "IMAPS",
+        995 => "POP3S",
+        1433 => "MSSQL",
+        1521 => "Oracle TNS",
+        1883 => "MQTT",
+        2049 => "NFS",
+        2181 => "ZooKeeper",
+        2375 => "Docker API",
+        2376 => "Docker API (TLS)",
+        3000 => "HTTP (web app)",
+        3306 => "MySQL",
+        3389 => "RDP",
+        4369 => "Erlang EPMD",
+        5000 => "HTTP (registry/app)",
+        5432 => "PostgreSQL",
+        5601 => "Kibana",
+        5672 => "AMQP",
+        5900 => "VNC",
+        5984 => "CouchDB",
+        6379 => "Redis",
+        6443 => "Kubernetes API",
+        7001 => "WebLogic",
+        8000 => "HTTP (web app)",
+        8008 => "HTTP (web app)",
+        8080 => "HTTP proxy/app",
+        8081 => "HTTP proxy/app",
+        8088 => "HTTP app",
+        8443 => "HTTPS app",
+        8888 => "HTTP app",
+        9000 => "HTTP app",
+        9042 => "Cassandra",
+        9090 => "Prometheus",
+        9200 => "Elasticsearch HTTP",
+        9300 => "Elasticsearch transport",
+        11211 => "Memcached",
+        15672 => "RabbitMQ management",
+        27017 => "MongoDB",
+        50000 => "SAP",
+        _ => return None,
+    })
+}
+
+/// Technology names commonly exposed on a TCP port (matching [`SYNONYMS`] /
+/// [`normalize_name`] spellings). Empty slice when the port has no mapping.
+pub fn port_technologies(port: u16) -> &'static [&'static str] {
+    match port {
+        22 => &["openssh"],
+        135 | 139 | 389 | 445 => &["microsoft"],
+        1433 => &["mssql"],
+        1521 => &["oracle"],
+        2375 | 2376 => &["docker"],
+        3306 => &["mysql"],
+        5432 => &["postgresql"],
+        5601 => &["kibana"],
+        5984 => &["couchdb"],
+        6379 => &["redis"],
+        6443 => &["kubernetes"],
+        7001 => &["weblogic"],
+        8080 => &["tomcat"],
+        9042 => &["cassandra"],
+        9090 => &["prometheus"],
+        9200 | 9300 => &["elasticsearch"],
+        11211 => &["memcached"],
+        27017 => &["mongodb"],
+        _ => &[],
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn port_service_and_tech_tables() {
+        assert_eq!(port_service(443), Some("HTTPS"));
+        assert_eq!(port_service(3306), Some("MySQL"));
+        assert_eq!(port_service(1), None);
+        assert!(port_technologies(6379).contains(&"redis"));
+        assert!(port_technologies(80).is_empty());
+        // Every tech name maps to a known synonym so correlation can use it.
+        for port in 0..=65535u16 {
+            for tech in port_technologies(port) {
+                assert!(lookup_synonym(tech).is_some(), "no synonym for {tech}");
+            }
+        }
+    }
 
     #[test]
     fn normalizes_names() {

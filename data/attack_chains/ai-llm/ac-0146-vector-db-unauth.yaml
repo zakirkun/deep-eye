@@ -1,0 +1,60 @@
+id: ac-0146-vector-db-unauth
+name: Unauthenticated vector database exposure
+category: ai-llm
+tech_stack:
+- product: Vector database
+  vendor: Various
+  versions: "Default deployment without authentication"
+cve_ids: []
+prerequisites:
+- Vector store API reachable from untrusted network
+- Authentication disabled or default credentials unchanged
+- Embeddings contain internal documents or customer data
+stages:
+- phase: recon
+  summary: Identify vector database endpoints and ports.
+  observables:
+  - Open ports associated with vector store APIs
+  - Health or metrics endpoint responds without auth
+- phase: initial-access
+  summary: Query collections and metadata anonymously.
+  observables:
+  - Collection list returned without credentials
+  - Document snippets in search results
+- phase: execution
+  summary: Extract embeddings or poison indices.
+  observables:
+  - Bulk scroll or query operations
+  - Insert or update calls from external address
+- phase: impact
+  summary: Data disclosure and RAG answer manipulation.
+  observables:
+  - High volume reads from one client
+  - RAG responses containing attacker text
+detection:
+  sigma_rules:
+  - Unauthenticated Vector Database API Access
+  - Bulk Vector Collection Export
+  - Unexpected Vector Index Write
+  attack_techniques:
+  - T1190
+  - T1213
+  log_sources:
+  - vector database audit logs
+  - API gateway logs
+  - netflow
+hardening:
+- Enable authentication and TLS on vector database APIs
+- Restrict network exposure to application services only
+- Separate namespaces and credentials per tenant
+mitigation:
+- Egress and ingress allowlists for vector store ports
+- Alert on anonymous collection listing or bulk scrolls
+- Backup and integrity check of indices
+references:
+  - https://owasp.org/www-project-top-10-for-large-language-model-applications/
+  - https://attack.mitre.org/techniques/T1190/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; do not modify indices without written approval.

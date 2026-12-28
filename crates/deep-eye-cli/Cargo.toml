@@ -23,11 +23,15 @@ serde_json.workspace = true
 anyhow.workspace = true
 clap.workspace = true
 dialoguer.workspace = true
+ratatui = { version = "0.29", default-features = false, features = ["crossterm", "unstable-rendered-line-info"] }
+crossterm = "0.28"
+unicode-segmentation = "1"
 tokio.workspace = true
 async-trait.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 url.workspace = true
+uuid.workspace = true
 
 [dev-dependencies]
 tempfile.workspace = true

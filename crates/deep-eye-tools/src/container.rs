@@ -13,7 +13,7 @@ use serde::Serialize;
 use serde_json::{json, Value};
 use std::collections::BTreeMap;
 use std::io::Read;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -23,6 +23,244 @@ pub const DEFAULT_IMAGE: &str = "deep-eye/kali-tools:latest";
 pub const CONTAINER_RUNTIME: &str = "docker-kali";
 /// Per-stream byte cap on captured output.
 pub const DEFAULT_OUTPUT_CAP: usize = 256 * 1024;
+/// Containers inspected by `deep-eye tools status` and onboarding.
+pub const DEFAULT_CONTAINERS: &[&str] = &["deep-eye-kali-tools", "deep-eye-searxng"];
+
+/// Result of probing Docker CLI/daemon and one container.
+#[derive(Debug, Clone, Serialize)]
+pub struct DockerContainerStatus {
+    pub name: String,
+    pub running: bool,
+    pub status: String,
+}
+
+/// Result of probing Docker availability, the Kali image and containers.
+#[derive(Debug, Clone, Serialize)]
+pub struct DockerStatus {
+    pub docker_bin: String,
+    pub cli_available: bool,
+    pub daemon_running: bool,
+    pub server_version: Option<String>,
+    pub image: String,
+    pub image_present: Option<bool>,
+    pub containers: Vec<DockerContainerStatus>,
+    pub error: Option<String>,
+}
+
+/// Captured output of a Docker CLI command with a timeout.
+#[derive(Debug, Clone)]
+pub struct DockerCommandOutput {
+    pub status: Option<i32>,
+    pub timed_out: bool,
+    pub stdout: String,
+    pub stderr: String,
+}
+
+impl DockerCommandOutput {
+    pub fn success(&self) -> bool {
+        !self.timed_out && self.status == Some(0)
+    }
+}
+
+/// From `DEEP_EYE_DOCKER_BIN`, else `docker` on PATH.
+pub fn docker_bin() -> PathBuf {
+    std::env::var_os("DEEP_EYE_DOCKER_BIN")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("docker"))
+}
+
+/// Run one Docker CLI command (no shell) with a hard timeout and capped output.
+pub fn run_docker_command(
+    program: &Path,
+    args: &[String],
+    env: &BTreeMap<String, String>,
+    timeout: Duration,
+) -> Result<DockerCommandOutput, String> {
+    let mut cmd = Command::new(program);
+    cmd.args(args)
+        .stdin(Stdio::null())
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped());
+    for (key, value) in env {
+        cmd.env(key, value);
+    }
+    let mut child = cmd
+        .spawn()
+        .map_err(|e| format!("spawn {}: {e}", program.display()))?;
+    let cap = 64 * 1024;
+    let stdout_reader = child
+        .stdout
+        .take()
+        .map(|s| std::thread::spawn(move || drain_capped(s, cap)));
+    let stderr_reader = child
+        .stderr
+        .take()
+        .map(|s| std::thread::spawn(move || drain_capped(s, cap)));
+    let deadline = Instant::now() + timeout;
+    let mut timed_out = false;
+    let status = loop {
+        match child.try_wait() {
+            Ok(Some(status)) => break status.code(),
+            Ok(None) if Instant::now() >= deadline => {
+                timed_out = true;
+                let _ = child.kill();
+                break child.wait().ok().and_then(|s| s.code());
+            }
+            Ok(None) => std::thread::sleep(Duration::from_millis(25)),
+            Err(e) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(format!("wait {}: {e}", program.display()));
+            }
+        }
+    };
+    let (stdout, _) = stdout_reader
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
+    let (stderr, _) = stderr_reader
+        .and_then(|h| h.join().ok())
+        .unwrap_or_default();
+    Ok(DockerCommandOutput {
+        status,
+        timed_out,
+        stdout: String::from_utf8_lossy(&stdout).into_owned(),
+        stderr: String::from_utf8_lossy(&stderr).into_owned(),
+    })
+}
+
+fn parse_container_state(stdout: &str) -> (bool, String) {
+    let line = stdout
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("");
+    if let Some((running, state)) = line.split_once('|') {
+        (running.eq_ignore_ascii_case("true"), state.to_string())
+    } else if !line.is_empty() {
+        (false, line.to_string())
+    } else {
+        (false, "unknown".to_string())
+    }
+}
+
+fn command_error_text(out: &DockerCommandOutput) -> String {
+    if out.timed_out {
+        return "timed out".to_string();
+    }
+    let raw = if !out.stderr.trim().is_empty() {
+        &out.stderr
+    } else {
+        &out.stdout
+    };
+    let line = raw
+        .lines()
+        .map(str::trim)
+        .find(|line| !line.is_empty())
+        .unwrap_or("");
+    if line.is_empty() {
+        format!("exit status {:?}", out.status)
+    } else {
+        line.chars().take(200).collect()
+    }
+}
+
+/// Probe Docker CLI, daemon, the Kali image and named container states.
+pub fn docker_status(program: &Path, image: &str, containers: &[String]) -> DockerStatus {
+    let empty_env = BTreeMap::new();
+    let mut status = DockerStatus {
+        docker_bin: program.to_string_lossy().into_owned(),
+        cli_available: false,
+        daemon_running: false,
+        server_version: None,
+        image: image.to_string(),
+        image_present: None,
+        containers: Vec::new(),
+        error: None,
+    };
+    let version_args = vec!["--version".to_string()];
+    match run_docker_command(program, &version_args, &empty_env, Duration::from_secs(5)) {
+        Ok(out) if out.success() => status.cli_available = true,
+        Ok(out) => status.error = Some(command_error_text(&out)),
+        Err(e) => status.error = Some(e),
+    }
+    if status.cli_available {
+        let info_args = vec![
+            "info".to_string(),
+            "--format".to_string(),
+            "{{.ServerVersion}}".to_string(),
+        ];
+        match run_docker_command(program, &info_args, &empty_env, Duration::from_secs(5)) {
+            Ok(out) if out.success() => {
+                status.daemon_running = true;
+                let version = out.stdout.trim();
+                if !version.is_empty() {
+                    status.server_version = Some(version.chars().take(80).collect());
+                }
+            }
+            Ok(out) => status.error = Some(command_error_text(&out)),
+            Err(e) => status.error = Some(e),
+        }
+    }
+    if status.daemon_running && !image.trim().is_empty() {
+        let inspect_args = vec![
+            "image".to_string(),
+            "inspect".to_string(),
+            "--format".to_string(),
+            "{{.Id}}".to_string(),
+            image.to_string(),
+        ];
+        status.image_present =
+            match run_docker_command(program, &inspect_args, &empty_env, Duration::from_secs(5)) {
+                Ok(out) if out.success() => Some(true),
+                Ok(_) => Some(false),
+                Err(_) => None,
+            };
+    }
+    for name in containers {
+        let container = if !status.cli_available {
+            DockerContainerStatus {
+                name: name.clone(),
+                running: false,
+                status: "docker-unavailable".into(),
+            }
+        } else if !status.daemon_running {
+            DockerContainerStatus {
+                name: name.clone(),
+                running: false,
+                status: "docker-daemon-not-running".into(),
+            }
+        } else {
+            let inspect_args = vec![
+                "inspect".to_string(),
+                "--format".to_string(),
+                "{{.State.Running}}|{{.State.Status}}".to_string(),
+                name.clone(),
+            ];
+            match run_docker_command(program, &inspect_args, &empty_env, Duration::from_secs(5)) {
+                Ok(out) if out.success() => {
+                    let (running, state) = parse_container_state(&out.stdout);
+                    DockerContainerStatus {
+                        name: name.clone(),
+                        running,
+                        status: state,
+                    }
+                }
+                Ok(_) => DockerContainerStatus {
+                    name: name.clone(),
+                    running: false,
+                    status: "not_found".into(),
+                },
+                Err(_) => DockerContainerStatus {
+                    name: name.clone(),
+                    running: false,
+                    status: "error".into(),
+                },
+            }
+        };
+        status.containers.push(container);
+    }
+    status
+}
 
 #[path = "registry/mod.rs"]
 pub mod registry;
@@ -117,9 +355,7 @@ pub struct ContainerRuntime {
 impl ContainerRuntime {
     pub fn new() -> Self {
         Self {
-            docker_bin: std::env::var_os("DEEP_EYE_DOCKER_BIN")
-                .map(PathBuf::from)
-                .unwrap_or_else(|| PathBuf::from("docker")),
+            docker_bin: docker_bin(),
             image: DEFAULT_IMAGE.to_string(),
             network: "bridge".to_string(),
             memory: "512m".to_string(),
@@ -187,17 +423,15 @@ impl ContainerRuntime {
         argv
     }
 
-    /// Scope-check, spawn, enforce timeout, capture bounded output.
-    ///
+    /// Validate target/args/scope and build the argv without spawning Docker.
     /// The scope check happens before any process is created.
-    pub fn run(
+    pub fn prepare(
         &self,
         scope: &ScopePolicy,
         tool: &str,
         target: &str,
         extra: &[String],
-        timeout: Option<Duration>,
-    ) -> Result<ContainerOutput, ToolError> {
+    ) -> Result<(&'static ToolMetadata, Vec<String>), ToolError> {
         let meta = metadata(tool).ok_or_else(|| ToolError::UnknownTool(tool.to_string()))?;
         validate_target(tool, target)?;
         validate_network(&self.network)?;
@@ -217,6 +451,21 @@ impl ContainerRuntime {
         check_scope(scope, &json!({ "url": url }))
             .map_err(|reason| ToolError::Denied { reason })?;
         let argv = self.docker_run_argv(meta, target, extra);
+        Ok((meta, argv))
+    }
+
+    /// Scope-check, spawn, enforce timeout, capture bounded output.
+    ///
+    /// The scope check happens before any process is created.
+    pub fn run(
+        &self,
+        scope: &ScopePolicy,
+        tool: &str,
+        target: &str,
+        extra: &[String],
+        timeout: Option<Duration>,
+    ) -> Result<ContainerOutput, ToolError> {
+        let (meta, argv) = self.prepare(scope, tool, target, extra)?;
         let timeout = timeout
             .filter(|d| !d.is_zero())
             .unwrap_or_else(|| Duration::from_secs(meta.timeout_secs));
@@ -405,6 +654,7 @@ pub struct ContainerTool {
     runtime: ContainerRuntime,
     scope: ScopePolicy,
     meta: &'static ToolMetadata,
+    dry_run: bool,
 }
 
 impl ContainerTool {
@@ -418,7 +668,14 @@ impl ContainerTool {
             runtime,
             scope,
             meta,
+            dry_run: false,
         })
+    }
+
+    /// Report the argv that would run instead of invoking Docker.
+    pub fn with_dry_run(mut self, dry_run: bool) -> Self {
+        self.dry_run = dry_run;
+        self
     }
 
     pub fn metadata(&self) -> &'static ToolMetadata {
@@ -466,6 +723,19 @@ impl Tool for ContainerTool {
             .get("timeout_secs")
             .and_then(Value::as_u64)
             .map(|s| Duration::from_secs(s.clamp(1, 3600)));
+
+        if self.dry_run {
+            let (_, argv) = self.runtime.prepare(&self.scope, tool, &target, &extra)?;
+            return Ok(ToolOutput::success(
+                format!("dry-run: would run {tool} on {target}"),
+                json!({
+                    "tool": tool,
+                    "target": target,
+                    "dry_run": true,
+                    "argv": argv,
+                }),
+            ));
+        }
 
         let runtime = self.runtime.clone();
         let scope = self.scope.clone();
@@ -1820,6 +2090,182 @@ deep_eye_core::register_module!(
     "container_gowitness",
     deep_eye_core::ModuleKind::Tool,
     "Kali container tool: gowitness",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_zaproxy",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: zaproxy",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_patator",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: patator",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_swaks",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: swaks",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_smtp-user-enum",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: smtp-user-enum",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_ike-scan",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: ike-scan",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_onesixtyone",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: onesixtyone",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_paramspider",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: paramspider",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_findomain",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: findomain",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_skipfish",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: skipfish",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_httpie",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: httpie",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_hashid",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: hashid",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_checksec",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: checksec",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_bloodyad",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: bloodyad",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_coercer",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: coercer",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_krbrelayx",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: krbrelayx",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_kerberoast",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: kerberoast",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_azurehound",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: azurehound",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_cloud-enum",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: cloud-enum",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_pacu",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: pacu",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_s3scanner",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: s3scanner",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_peirates",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: peirates",
+    deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
+        .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
+    "deep-eye-tools"
+);
+deep_eye_core::register_module!(
+    "container_skopeo",
+    deep_eye_core::ModuleKind::Tool,
+    "Kali container tool: skopeo",
     deep_eye_core::ModuleCapability::NEEDS_CONTAINER_KALI
         .union(deep_eye_core::ModuleCapability::NEEDS_NETWORK),
     "deep-eye-tools"

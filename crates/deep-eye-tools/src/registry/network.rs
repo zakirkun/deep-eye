@@ -222,4 +222,60 @@ pub const NETWORK: &[ToolMetadata] = &[
         version_args: &["/version"],
         timeout_secs: 300,
     },
+    ToolMetadata {
+        name: "swaks",
+        binary: "swaks",
+        category: "network",
+        description: "SMTP test swiss-army knife for auth, TLS and relay checks.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: Some("--server"),
+        version_args: &["--version"],
+        timeout_secs: 120,
+    },
+    ToolMetadata {
+        name: "smtp-user-enum",
+        binary: "smtp-user-enum",
+        category: "network",
+        description: "SMTP VRFY/EXPN/RCPT user enumeration.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: Some("-t"),
+        version_args: &["-h"],
+        timeout_secs: 180,
+    },
+    ToolMetadata {
+        name: "ike-scan",
+        binary: "ike-scan",
+        category: "network",
+        description: "IPsec/IKE host discovery and fingerprinting.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--version"],
+        timeout_secs: 120,
+    },
+    ToolMetadata {
+        name: "onesixtyone",
+        binary: "onesixtyone",
+        category: "network",
+        description: "SNMP community string scanner.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["-h"],
+        timeout_secs: 120,
+    },
 ];

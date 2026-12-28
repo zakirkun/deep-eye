@@ -452,4 +452,34 @@ pub const WEB: &[ToolMetadata] = &[
         version_args: &["version"],
         timeout_secs: 600,
     },
+    ToolMetadata {
+        name: "zaproxy",
+        binary: "zaproxy",
+        category: "web",
+        description: "OWASP ZAP web application scanner (baseline/passive checks via container).",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: Some("-quickurl"),
+        version_args: &["-version"],
+        timeout_secs: 900,
+    },
+    ToolMetadata {
+        name: "skipfish",
+        binary: "skipfish",
+        category: "web",
+        description: "Active web application security scanner.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::WRITES_FILES)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["-h"],
+        timeout_secs: 600,
+    },
 ];

@@ -123,6 +123,7 @@ jobs:
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
+          name: Deep Eye ${{ github.ref_name }} (Kagura)
           files: |
             dist/*.tar.gz
             dist/*.zip

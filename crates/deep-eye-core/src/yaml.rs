@@ -321,23 +321,11 @@ fn serialize_value(v: &Value, indent: usize) -> String {
             for item in items {
                 match item {
                     Value::Mapping(map) if !map.is_empty() => {
-                        let mut first = true;
-                        for (k, val) in map {
-                            if first {
-                                out.push_str(&format!(
-                                    "{pad}- {}: {}\n",
-                                    yaml_quote(k),
-                                    serialize_value(val, indent + 2).trim_start()
-                                ));
-                                first = false;
-                            } else {
-                                out.push_str(&format!(
-                                    "{pad}  {}: {}\n",
-                                    yaml_quote(k),
-                                    serialize_value(val, indent + 2).trim_start()
-                                ));
-                            }
-                        }
+                        // Keep nested arrays and mappings on their own indented lines.
+                        out.push_str(&format!(
+                            "{pad}- {}",
+                            serialize_value(item, indent + 2).trim_start()
+                        ));
                     }
                     _ => out.push_str(&format!(
                         "{pad}- {}\n",

@@ -53,6 +53,38 @@ pub struct ChatResponse {
     pub request_id: Option<String>,
     #[serde(default)]
     pub model: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub usage: Option<TokenUsage>,
+}
+
+#[derive(Debug, Clone, Copy, Serialize, Deserialize, PartialEq, Eq)]
+pub struct TokenUsage {
+    pub prompt_tokens: u64,
+    pub completion_tokens: u64,
+    pub total_tokens: u64,
+}
+
+impl TokenUsage {
+    fn from_response(value: &Value) -> Option<Self> {
+        let usage = value.get("usage")?;
+        let prompt_tokens = usage
+            .get("prompt_tokens")
+            .or_else(|| usage.get("input_tokens"))
+            .and_then(Value::as_u64)?;
+        let completion_tokens = usage
+            .get("completion_tokens")
+            .or_else(|| usage.get("output_tokens"))
+            .and_then(Value::as_u64)?;
+        let total_tokens = usage
+            .get("total_tokens")
+            .and_then(Value::as_u64)
+            .or_else(|| prompt_tokens.checked_add(completion_tokens))?;
+        Some(Self {
+            prompt_tokens,
+            completion_tokens,
+            total_tokens,
+        })
+    }
 }
 
 /// Structured API error returned by a provider.
@@ -101,6 +133,42 @@ pub trait ChatTransport: Send + Sync {
     ) -> Result<ChatResponse, ProviderError>;
 }
 
+/// The only destination an Orvex API key may ever be sent to.
+const ORVEX_CHAT_ENDPOINT: &str = "https://api.orvex.id/v1/chat/completions";
+
+fn is_orvex_key(api_key: &str) -> bool {
+    api_key.starts_with("ovx_") || api_key.starts_with("ovx-")
+}
+
+fn chat_url(base_url: &str) -> String {
+    format!("{}/chat/completions", base_url.trim_end_matches('/'))
+}
+
+/// Fail closed: an Orvex key is bound to the exact canonical Orvex endpoint.
+/// String equality (not prefix/parse) so userinfo, ports, query, fragments,
+/// lookalike hosts and scheme downgrades are all rejected.
+fn ensure_key_destination(url: &str, api_key: &str) -> Result<(), ProviderError> {
+    if is_orvex_key(api_key.trim()) {
+        check_orvex_destination(url)?;
+    }
+    Ok(())
+}
+
+fn check_orvex_destination(url: &str) -> Result<(), ProviderError> {
+    if url != ORVEX_CHAT_ENDPOINT {
+        return Err(ProviderError {
+            provider: "http".into(),
+            status: None,
+            code: Some("key_destination_rejected".into()),
+            error_type: Some("security".into()),
+            message: "refusing to send Orvex API key to non-allowlisted URL".into(),
+            request_id: None,
+            retryable: false,
+        });
+    }
+    Ok(())
+}
+
 /// OpenAI-compatible `/chat/completions` transport over reqwest (rustls).
 pub struct HttpTransport {
     client: reqwest::Client,
@@ -110,6 +178,8 @@ impl HttpTransport {
     pub fn new() -> Result<Self, ProviderError> {
         let client = reqwest::Client::builder()
             .user_agent("deep-eye-rust/0.1")
+            // No redirect following: a 3xx must not carry the bearer token elsewhere.
+            .redirect(reqwest::redirect::Policy::none())
             .build()
             .map_err(|e| ProviderError {
                 provider: "http".into(),
@@ -133,7 +203,9 @@ impl ChatTransport for HttpTransport {
         request: &ChatRequest,
         timeout: Duration,
     ) -> Result<ChatResponse, ProviderError> {
-        let url = format!("{}/chat/completions", base_url.trim_end_matches('/'));
+        let url = chat_url(base_url);
+        // Reject before building/sending the request so the key never leaves the process.
+        ensure_key_destination(&url, api_key)?;
         let body = serde_json::json!({
             "model": request.model,
             "messages": request.messages,
@@ -202,6 +274,7 @@ impl ChatTransport for HttpTransport {
             })?;
         Ok(ChatResponse {
             content,
+            usage: TokenUsage::from_response(&parsed),
             request_id: header_req_id,
             model: parsed
                 .get("model")
@@ -264,6 +337,12 @@ impl RetryingProvider<HttpTransport> {
         cfg: &AiProviderConfig,
         api_key: String,
     ) -> Result<Self, ProviderError> {
+        if cfg.provider_type == ProviderKind::Orvex
+            || cfg.api_key_env.as_deref() == Some(ORVEX_API_KEY_ENV)
+            || name.eq_ignore_ascii_case("orvex")
+        {
+            check_orvex_destination(&chat_url(&cfg.base_url))?;
+        }
         let transport = HttpTransport::new()?;
         Ok(Self::new(
             name,
@@ -562,6 +641,7 @@ mod tests {
             }
             Ok(ChatResponse {
                 content: self.response_text.clone(),
+                usage: None,
                 request_id: Some("req_123".into()),
                 model: Some("mock".into()),
             })
@@ -573,6 +653,17 @@ mod tests {
             max_retries,
             ..Default::default()
         }
+    }
+
+    #[test]
+    fn token_usage_distinguishes_missing_from_zero() {
+        let value = serde_json::json!({"usage": {"prompt_tokens": 15, "completion_tokens": 4}});
+        assert_eq!(TokenUsage::from_response(&value).unwrap().total_tokens, 19);
+        assert_eq!(TokenUsage::from_response(&serde_json::json!({})), None);
+        assert_eq!(
+            TokenUsage::from_response(&serde_json::json!({"usage": {"prompt_tokens": 1}})),
+            None
+        );
     }
 
     #[tokio::test]
@@ -724,5 +815,90 @@ mod tests {
         assert_eq!(e.code.as_deref(), Some("unsupported_capability"));
         assert_eq!(e.request_id.as_deref(), Some("req_abc"));
         assert!(!e.retryable);
+    }
+
+    #[test]
+    fn orvex_key_allowed_only_for_exact_canonical_endpoint() {
+        // Allowlist is exact-match on one literal; no network.
+        assert_eq!(chat_url("https://api.orvex.id/v1"), ORVEX_CHAT_ENDPOINT);
+        assert_eq!(chat_url("https://api.orvex.id/v1/"), ORVEX_CHAT_ENDPOINT);
+        for key in ["ovx_live_secretkey12345", "ovx-abc123"] {
+            assert!(
+                ensure_key_destination(ORVEX_CHAT_ENDPOINT, key).is_ok(),
+                "key={key}"
+            );
+        }
+    }
+
+    #[test]
+    fn orvex_key_rejected_for_malicious_urls() {
+        let attacks = [
+            "http://api.orvex.id/v1/chat/completions",      // downgrade
+            "https://api.orvex.id/v1/chat/completions/",    // trailing slash
+            "https://api.orvex.id/v1/chat/completions?x=1", // query
+            "https://api.orvex.id/v1/chat/completions#frag", // fragment
+            "https://api.orvex.id.evil.com/v1/chat/completions", // lookalike host
+            "https://evil.com/https://api.orvex.id/v1/chat/completions", // embed
+            "https://user:pw@api.orvex.id/v1/chat/completions", // userinfo
+            "https://api.orvex.id:8443/v1/chat/completions", // wrong port
+            "https://API.ORVEX.ID/v1/chat/completions",     // case variance
+            "https://api.orvex.id/v1/chat/completions/../evil", // traversal
+            "http://localhost:11434/v1/chat/completions",   // local
+            "https://evil.com/v1/chat/completions",         // arbitrary
+        ];
+        for url in attacks {
+            let err = ensure_key_destination(url, "ovx_live_secretkey12345")
+                .expect_err(&format!("must reject {url}"));
+            assert_eq!(err.code.as_deref(), Some("key_destination_rejected"));
+            assert!(!err.retryable, "must not be retried: {url}");
+            assert!(
+                !err.message.contains("ovx_live_secretkey12345"),
+                "error must not leak key: {}",
+                err.message
+            );
+        }
+    }
+
+    #[test]
+    fn non_orvex_keys_are_not_destination_gated() {
+        // Other providers (OpenAI/Ollama/etc.) keep working on custom base URLs.
+        for url in [
+            "https://api.openai.com/v1/chat/completions",
+            "http://localhost:11434/v1/chat/completions",
+        ] {
+            assert!(ensure_key_destination(url, "sk-abc").is_ok());
+            assert!(ensure_key_destination(url, "ollama").is_ok());
+        }
+        // Near-miss prefixes are not Orvex keys, so they are not gated.
+        let anywhere = "https://x.dev/v1/chat/completions";
+        assert!(ensure_key_destination(anywhere, "ovx").is_ok());
+        assert!(ensure_key_destination(anywhere, "xvx_live").is_ok());
+    }
+
+    #[test]
+    fn http_transport_builds_with_redirects_disabled() {
+        // Constructs the real client locally; no socket is opened.
+        assert!(HttpTransport::new().is_ok());
+    }
+
+    #[tokio::test]
+    async fn real_transport_blocks_orvex_key_before_any_send() {
+        let transport = HttpTransport::new().unwrap();
+        let err = transport
+            .post_chat(
+                "https://evil.example/v1", // would be a network call if not rejected first
+                "ovx_live_secretkey12345",
+                &ChatRequest {
+                    model: "m".into(),
+                    messages: vec![ChatMessage::user("hi")],
+                    temperature: None,
+                    max_tokens: None,
+                },
+                Duration::from_millis(50),
+            )
+            .await
+            .unwrap_err();
+        assert_eq!(err.code.as_deref(), Some("key_destination_rejected"));
+        assert!(!err.retryable);
     }
 }

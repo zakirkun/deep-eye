@@ -29,14 +29,18 @@ RUN apt-get update \
         amass arjun assetfinder bandit bettercap bloodhound.py cargo-audit chainsaw chisel \
         cosign crlfuzz dalfox dnsgen evil-winrm exploitdb freerdp3-x11 gdb gowitness httprobe \
         katana knockpy ligolo-ng massdns metagoofil mtr plaso recon-ng snort sprayhound \
-        sshuttle suricata syft trufflehog trivy wapiti zmap arping \
+        sshuttle suricata syft trufflehog trivy wapiti zmap arping spiderfoot zaproxy nodejs npm python3.13 python3.13-venv \
+        patator paramspider skipfish httpie swaks smtp-user-enum ike-scan onesixtyone \
+        bloodyad coercer krbrelayx kerberoast azurehound cloud-enum pacu s3scanner peirates \
+        skopeo hashid checksec findomain seclists \
     && apt-get purge -y --auto-remove \
     && rm -rf /var/lib/apt/lists/* /usr/share/doc/* /usr/share/man/* /usr/share/locale/* /var/cache/* \
     && useradd -m -u 10001 -s /usr/sbin/nologin tooluser
 
-# Wordlists: the small `wordlists` package keeps the image lean (SecLists optional).
+# Wordlists: kali `wordlists` + SecLists (~1.9 GB) at /usr/share/seclists.
 RUN mkdir -p /output /work /wordlists /home/tooluser/.config /home/tooluser/.cache \
     && ln -s /usr/share/wordlists /wordlists/kali \
+    && ln -s /usr/share/seclists /wordlists/seclists \
     && chown -R tooluser:tooluser /output /work /home/tooluser \
     && chmod 0755 /output /work
 
@@ -57,6 +61,16 @@ RUN ln -s /usr/bin/httpx-toolkit /usr/local/bin/httpx \
 # runtime; raw/syn scans require the operator to explicitly grant NET_RAW.
 RUN setcap -r /usr/lib/nmap/nmap 2>/dev/null || true
 
+# Verified MCP servers (stdio). semgrep-mcp 0.9.0 (PyPI) and mcp-nmap-server 1.0.1 (npm).
+# Python 3.13 + pydantic 2.11.7 required: semgrep-mcp 0.9.0 pins mcp 1.12.2,
+# which breaks with pydantic >=2.12 / Python 3.14.
+RUN python3.13 -m venv /opt/mcp/semgrep \
+    && /opt/mcp/semgrep/bin/pip install --no-cache-dir semgrep-mcp==0.9.0 pydantic==2.11.7 \
+    && npm install -g mcp-nmap-server@1.0.1 \
+    && npm cache clean --force \
+    && rm -rf /root/.cache /tmp/*
+
+ENV PATH="/opt/mcp/semgrep/bin:${PATH}"
 USER 10001:10001
 WORKDIR /work
 ENTRYPOINT []

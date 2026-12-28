@@ -1,0 +1,66 @@
+id: ac-0143-polkit-pkexec
+name: Polkit pkexec local privilege escalation
+category: desktop
+tech_stack:
+- product: Polkit pkexec
+  vendor: polkit project
+  versions: "1.0 through 1.1.7 before 1.1.8 fixes"
+cve_ids:
+- CVE-2021-4034
+prerequisites:
+- Local shell access on vulnerable Linux workstation or server
+- pkexec binary with setuid root bit
+- Vulnerable polkit version not patched
+stages:
+- phase: recon
+  summary: Check polkit version and pkexec setuid bit.
+  observables:
+  - pkexec ownership root and setuid flag set
+  - Package version below 1.1.8
+- phase: initial-access
+  summary: Gain unprivileged local execution.
+  observables:
+  - Low-privilege shell or CI runner process
+  - Malicious local application launched
+- phase: execution
+  summary: Invoke pkexec with crafted argument layout.
+  observables:
+  - pkexec invoked with empty argv entry
+  - Unexpected environment variables in pkexec process
+- phase: privilege-escalation
+  summary: Elevate to root context.
+  observables:
+  - uid 0 child process under pkexec
+  - Root shell or privileged file write
+- phase: impact
+  summary: Full host compromise and persistence.
+  observables:
+  - New setuid binary or root cron entry
+  - Credential store access on workstation
+detection:
+  sigma_rules:
+  - Suspicious pkexec Invocation With Empty Arguments
+  - Polkit Authentication Bypass Attempt
+  - Root Process Spawned From Unprivileged Parent
+  attack_techniques:
+  - T1068
+  - T1548.003
+  log_sources:
+  - Linux auditd
+  - process telemetry
+  - sudo and polkit logs
+hardening:
+- Upgrade polkit to 1.1.8 or later distribution fix
+- Remove setuid bit from pkexec if not needed
+- Restrict local interactive access on shared workstations
+mitigation:
+- auditd rule monitoring pkexec execution
+- EDR rule for pkexec spawning shell as root
+- Patch management SLA for local privilege escalation CVEs
+references:
+  - https://nvd.nist.gov/vuln/detail/CVE-2021-4034
+  - https://attack.mitre.org/techniques/T1068/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; test on authorized hosts with rollback plan.

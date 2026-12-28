@@ -103,4 +103,18 @@ pub const SUPPLY_CHAIN: &[ToolMetadata] = &[
         version_args: &["--version"],
         timeout_secs: 300,
     },
+    ToolMetadata {
+        name: "skopeo",
+        binary: "skopeo",
+        category: "supply_chain",
+        description: "Inspect remote container images without a daemon.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &["inspect"],
+        target_flag: None,
+        version_args: &["--version"],
+        timeout_secs: 180,
+    },
 ];

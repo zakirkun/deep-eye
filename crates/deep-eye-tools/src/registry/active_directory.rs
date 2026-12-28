@@ -207,4 +207,60 @@ pub const ACTIVE_DIRECTORY: &[ToolMetadata] = &[
         version_args: &["--version"],
         timeout_secs: 300,
     },
+    ToolMetadata {
+        name: "bloodyad",
+        binary: "bloodyad",
+        category: "active_directory",
+        description: "AD privilege escalation and ACL abuse over LDAP (authorized).",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: Some("--host"),
+        version_args: &["--help"],
+        timeout_secs: 300,
+    },
+    ToolMetadata {
+        name: "coercer",
+        binary: "coercer",
+        category: "active_directory",
+        description: "Coerce Windows hosts to authenticate (PrinterBug, PetitPotam).",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: Some("-t"),
+        version_args: &["--help"],
+        timeout_secs: 300,
+    },
+    ToolMetadata {
+        name: "krbrelayx",
+        binary: "krbrelayx",
+        category: "active_directory",
+        description: "Kerberos relay and unconstrained delegation toolkit.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--help"],
+        timeout_secs: 300,
+    },
+    ToolMetadata {
+        name: "kerberoast",
+        binary: "kerberoast",
+        category: "active_directory",
+        description: "Kerberoast and AS-REP roast helpers.",
+        needs_network: true,
+        capabilities: ModuleCapability::NEEDS_CONTAINER_KALI
+            .union(ModuleCapability::NEEDS_NETWORK)
+            .union(ModuleCapability::READS_UNTRUSTED_INPUT),
+        base_args: &[],
+        target_flag: None,
+        version_args: &["--help"],
+        timeout_secs: 300,
+    },
 ];
