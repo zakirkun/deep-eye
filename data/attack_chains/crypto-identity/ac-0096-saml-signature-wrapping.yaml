@@ -1,0 +1,59 @@
+id: ac-0096-saml-signature-wrapping
+name: SAML signature wrapping assertion forgery
+category: crypto-identity
+tech_stack:
+- product: SAML 2.0 SP
+  vendor: Various
+  versions: "XML signature validation without canonicalization checks"
+cve_ids:
+- CVE-2017-11427
+prerequisites:
+- SP accepts SAML POST responses
+- Signature validated on different element than consumed
+stages:
+- phase: recon
+  summary: Capture SAML assertions from IdP flow.
+  observables:
+  - SAMLResponse base64
+  - Assertion structure
+- phase: initial-access
+  summary: Signed assertion moved; forged assertion consumed.
+  observables:
+  - Multiple Assertion elements
+  - Privileged NameID
+- phase: execution
+  summary: Login as admin or other tenant user.
+  observables:
+  - New admin session
+  - Role attribute change
+- phase: impact
+  summary: Cross-tenant access and data theft.
+  observables:
+  - Bulk record access
+  - SSO trust abuse
+detection:
+  sigma_rules:
+  - SAML Assertion with Multiple Signature Elements
+  - SAML Login with Modified NameID
+  - SP Session from Unexpected IdP
+  attack_techniques:
+  - T1550.001
+  - T1606.001
+  log_sources:
+  - IdP and SP logs
+  - WAF logs
+  - application auth log
+hardening:
+- Use hardened SAML library
+- Strict XML schema validation
+- Reject unsigned assertions
+mitigation:
+- Audience and recipient checks
+- Clock skew limits
+- Session binding
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2017-11427
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

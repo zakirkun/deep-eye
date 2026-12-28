@@ -1,0 +1,61 @@
+id: ac-0044-nextcloud-app-rce
+name: Nextcloud third-party app RCE and file exfil
+category: collaboration
+tech_stack:
+- product: Nextcloud
+  vendor: Nextcloud
+  versions: "Extract add-on <1.2.0"
+cve_ids:
+- CVE-2019-12739
+prerequisites:
+- Nextcloud with the Extract add-on below 1.2.0
+- Authenticated user able to trigger RAR extraction
+- App with unsafe shell invocation
+stages:
+- phase: recon
+  summary: Enumerate /status.php and the installed app list.
+  observables:
+  - /status.php returns installed true
+  - app list in JS assets
+- phase: initial-access
+  summary: Upload an archive whose member name carries shell metacharacters.
+  observables:
+  - ajax/extractRar request
+  - Upload of .rar file
+- phase: execution
+  summary: Extraction controller invokes shell with unsanitised filename.
+  observables:
+  - php-fpm child spawning sh/unrar
+  - New file under data dir
+- phase: impact
+  summary: File sync data and external storage credentials disclosed.
+  observables:
+  - External storage config reads
+  - Share link enumeration
+detection:
+  sigma_rules:
+  - Nextcloud App Endpoint Exploit Attempt
+  - Unexpected PHP Process
+  - Data Directory File Created by App
+  attack_techniques:
+  - T1190
+  - T1083
+  log_sources:
+  - Nextcloud audit log
+  - nginx access log
+  - EDR process events
+hardening:
+- Update apps and core
+- Restrict app installs
+- Disable insecure external storages
+mitigation:
+- Review app permissions
+- File integrity check
+- WAF in front of instance
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2019-12739
+- https://nextcloud.com/security/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

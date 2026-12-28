@@ -1,0 +1,66 @@
+id: ac-0056-checkpoint-connectivity
+name: Check Point Security Gateway credential disclosure
+category: vpn-edge
+tech_stack:
+- product: Check Point Quantum Security Gateway
+  vendor: Check Point
+  versions: "R80.x, R81.x before hotfixes"
+cve_ids:
+- CVE-2024-24919
+prerequisites:
+- Remote Access VPN or Mobile Access blade enabled
+- Internet-facing gateway
+stages:
+- phase: recon
+  summary: Identify Check Point portal and VPN endpoints.
+  observables:
+  - /clients/ 200
+  - Check Point branding
+- phase: initial-access
+  summary: Crafted path request reads arbitrary files on gateway.
+  observables:
+  - Traversal on /clients/ paths
+  - 200 on /etc files
+- phase: execution
+  summary: Recovered hashes and certificates used for admin or VPN access.
+  observables:
+  - Admin login from new IP
+  - Certificate-based VPN login
+- phase: persistence
+  summary: New admin and VPN site created.
+  observables:
+  - Admin audit entries
+  - New site-to-site peer
+- phase: impact
+  summary: Enterprise perimeter and VPN trust compromise.
+  observables:
+  - Policy changes
+  - Traffic redirection
+detection:
+  sigma_rules:
+  - Check Point Gateway Path Traversal Attempt
+  - New Check Point Administrator
+  - VPN Site Added Without Change Ticket
+  attack_techniques:
+  - T1190
+  - T1552.001
+  - T1136.001
+  log_sources:
+  - Check Point audit log
+  - VPN log
+  - SmartConsole audit
+hardening:
+- Install hotfix per Check Point advisory
+- Rotate all VPN and admin credentials
+- Enable MFA
+mitigation:
+- Restrict portal exposure
+- Config audit
+- Certificate rotation
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2024-24919
+- https://support.checkpoint.com/results/sk/sk182336
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,66 @@
+id: ac-0087-postgres-copy-program
+name: PostgreSQL COPY PROGRAM command execution
+category: database
+tech_stack:
+- product: PostgreSQL
+  vendor: PostgreSQL
+  versions: "Any version with superuser access"
+cve_ids:
+- CVE-2019-9193
+prerequisites:
+- Superuser or pg_execute_server_program role
+- Authenticated DB access
+stages:
+- phase: recon
+  summary: Enumerate PostgreSQL 5432 and trust auth settings.
+  observables:
+  - pg_hba.conf leaks
+  - version() disclosure
+- phase: initial-access
+  summary: Login with leaked superuser credentials.
+  observables:
+  - Successful login
+  - New session from external IP
+- phase: execution
+  summary: COPY FROM PROGRAM executes shell command as postgres.
+  observables:
+  - postgres child process
+  - Files written
+- phase: persistence
+  summary: Superuser role or extension added.
+  observables:
+  - New role with SUPERUSER
+  - Extension installed
+- phase: impact
+  summary: Full DB and host compromise.
+  observables:
+  - pg_dump of all databases
+  - Credential harvest
+detection:
+  sigma_rules:
+  - PostgreSQL COPY FROM PROGRAM
+  - postgres Process Spawning Shell
+  - New PostgreSQL Superuser
+  attack_techniques:
+  - T1059.004
+  - T1078
+  - T1505
+  log_sources:
+  - PostgreSQL log
+  - auditd execve
+  - network flow logs
+hardening:
+- Revoke pg_execute_server_program
+- Use scram-sha-256
+- Restrict pg_hba to app subnets
+mitigation:
+- Least-privilege roles
+- Network isolation
+- DDL auditing
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2019-9193
+- https://www.postgresql.org/docs/current/sql-copy.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

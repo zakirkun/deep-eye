@@ -1,0 +1,14 @@
+use_default_settings: true
+
+general:
+  instance_name: "deep-eye-searxng"
+  contact_url: "http://127.0.0.1:8888/"
+
+search:
+  formats:
+    - html
+    - json
+
+server:
+  limiter: false
+  image_proxy: false

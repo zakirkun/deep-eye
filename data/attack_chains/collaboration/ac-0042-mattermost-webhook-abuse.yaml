@@ -1,0 +1,59 @@
+id: ac-0042-mattermost-webhook-abuse
+name: Mattermost incoming webhook abuse for exfiltration
+category: collaboration
+tech_stack:
+- product: Mattermost
+  vendor: Mattermost
+  versions: "7.x-8.x"
+cve_ids: []
+prerequisites:
+- Incoming webhooks enabled
+- Public channel posting allowed
+- No DLP on chat
+stages:
+- phase: recon
+  summary: Enumerate Mattermost instance and API versions.
+  observables:
+  - /api/v4/system/ping 200
+  - Mattermost JS assets
+- phase: initial-access
+  summary: Stolen webhook URL or bot token posts data to channel.
+  observables:
+  - POST to /hooks/
+  - Bot token in request
+- phase: execution
+  summary: Scripted posting of encoded data to channels.
+  observables:
+  - High-frequency posts
+  - Base64 blobs in messages
+- phase: impact
+  summary: Data exfiltration over trusted SaaS, avoiding egress blocks.
+  observables:
+  - Channel attachments
+  - External invite created
+detection:
+  sigma_rules:
+  - Mattermost Webhook High-Volume Posting
+  - Encoded Data in Chat Message
+  - External Workspace Member Added
+  attack_techniques:
+  - T1567.002
+  - T1078
+  log_sources:
+  - Mattermost audit log
+  - proxy logs
+  - DLP alerts
+hardening:
+- Patch Mattermost
+- Restrict webhook creation to admins
+- Enable DLP on chat egress
+mitigation:
+- Rotate webhook URLs
+- Monitor channel membership
+- Egress allowlist
+references:
+- https://mattermost.com/security-updates/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,60 @@
+id: ac-0144-macos-tcc-bypass
+name: macOS TCC privacy permission bypass
+category: desktop
+tech_stack:
+- product: macOS
+  vendor: Apple
+  versions: "macOS builds with TCC bypass vulnerabilities"
+cve_ids: []
+prerequisites:
+- Attacker has unprivileged local execution on macOS endpoint
+- Target application holds TCC permissions for camera, microphone or files
+- User has previously granted sensitive permissions to a signed app
+stages:
+- phase: recon
+  summary: Inventory TCC-protected applications and user consent grants.
+  observables:
+  - Applications with Accessibility or Full Disk Access
+  - TCC database entries for user-installed apps
+- phase: execution
+  summary: Abuse automation or signed helper to act under granted app identity.
+  observables:
+  - Unexpected AppleEvents to permission-holding app
+  - Sensitive file access from helper process
+- phase: privilege-escalation
+  summary: Inherit privacy permissions without new user prompt.
+  observables:
+  - Screen capture without consent prompt
+  - Keychain or browser profile access from helper
+- phase: impact
+  summary: Exfiltration of private user data.
+  observables:
+  - Archive created in temp directory
+  - Outbound upload from helper process
+detection:
+  sigma_rules:
+  - macOS TCC Permission Access Without Prompt
+  - Unexpected AppleEvents From Unsigned Process
+  - Bulk Read of User Protection Directories
+  attack_techniques:
+  - T1548
+  - T1555.001
+  log_sources:
+  - macOS unified logs
+  - Endpoint security telemetry
+  - EDR process events
+hardening:
+- Update macOS promptly to current security release
+- Reduce Full Disk Access and Accessibility grants to minimum
+- Require notarized and signed apps for permission-holding roles
+mitigation:
+- MDM baseline for TCC-granted applications
+- Monitor AppleEvents and TCC database changes
+- Use endpoint protection with TCC event visibility
+references:
+  - https://support.apple.com/guide/security/controlling-access-to-files-and-folders-sec3c7c0d0e/web
+  - https://attack.mitre.org/techniques/T1548/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; only test endpoints under written authorization.

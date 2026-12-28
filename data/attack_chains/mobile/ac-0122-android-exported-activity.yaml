@@ -1,0 +1,59 @@
+id: ac-0122-android-exported-activity
+name: Android exported activity intent hijack
+category: mobile
+tech_stack:
+- product: Android Activity Manager exported components
+  vendor: Various
+  versions: "android:exported=\"true\" without permission"
+cve_ids: []
+prerequisites:
+- Exported component handling sensitive intents
+- No signature permission
+- Deep links registered
+stages:
+- phase: recon
+  summary: Inspect manifest for exported components.
+  observables:
+  - AndroidManifest exported=true
+  - Intent filters
+- phase: initial-access
+  summary: Malicious app sends crafted intent to exported component.
+  observables:
+  - Intent delivered to privileged screen
+  - New activity launch
+- phase: execution
+  summary: Exported component performs privileged action.
+  observables:
+  - API call from victim session
+  - Data returned to caller
+- phase: impact
+  summary: Account actions or data disclosure without victim knowledge.
+  observables:
+  - Account changes
+  - Token leakage
+detection:
+  sigma_rules:
+  - Exported Android Component Invocation
+  - Intent from Untrusted Package
+  - Sensitive API Call After Intent
+  attack_techniques:
+  - T1417
+  - T1626
+  log_sources:
+  - Android logcat
+  - MDM telemetry
+  - backend audit log
+hardening:
+- Set exported=false or require signature permission
+- Validate caller identity
+- Use app links with verification
+mitigation:
+- Play Integrity checks
+- Server-side authorization
+- Mobile app hardening review
+references:
+- https://developer.android.com/privacy-and-security/security-tips
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,58 @@
+id: ac-0136-dns-zone-transfer
+name: DNS zone transfer exposes internal records
+category: recon
+tech_stack:
+- product: DNS authoritative server
+  vendor: Various
+  versions: "Misconfigured AXFR allow-list"
+cve_ids: []
+prerequisites:
+- Authoritative DNS server permits AXFR from arbitrary clients
+- Organization has not restricted zone transfers by source ACL or TSIG
+stages:
+- phase: recon
+  summary: Enumerate nameservers and request zone transfer.
+  observables:
+  - NS records returned for the parent domain
+  - AXFR response containing full zone
+- phase: initial-access
+  summary: Mine internal hostnames and service records.
+  observables:
+  - Internal-only hostnames in zone dump
+  - SRV and TXT records revealing services
+- phase: execution
+  summary: Map discovered hosts to exposed management interfaces.
+  observables:
+  - DNS names resolving to internal address ranges
+  - New connections to discovered management ports
+- phase: impact
+  summary: Targeted access to internal applications and mail infrastructure.
+  observables:
+  - Authentication attempts against discovered internal hosts
+  - Mail routing records used for phishing setup
+detection:
+  sigma_rules:
+  - DNS Zone Transfer From Unauthorized Source
+  - High Volume DNS AXFR Response
+  - DNS Enumeration Burst
+  attack_techniques:
+  - T1046
+  - T1590.002
+  log_sources:
+  - DNS server logs
+  - firewall logs
+  - netflow
+hardening:
+- Restrict AXFR to known secondary nameservers
+- Require TSIG authentication for zone transfers
+- Split internal and external DNS zones
+mitigation:
+- Alert on unexpected AXFR requests
+- Block outbound or inbound AXFR outside approved relay hosts
+references:
+  - https://www.rfc-editor.org/rfc/rfc5936
+  - https://attack.mitre.org/techniques/T1590/002/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; run zone transfer checks only on authorized domains.

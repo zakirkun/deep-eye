@@ -1,0 +1,59 @@
+id: ac-0083-mongodb-unauth
+name: MongoDB unauthenticated database access
+category: database
+tech_stack:
+- product: MongoDB
+  vendor: MongoDB
+  versions: "<2.6 default auth off; exposed 27017"
+cve_ids: []
+prerequisites:
+- MongoDB bound to 0.0.0.0
+- No authorization enabled
+- No firewall
+stages:
+- phase: recon
+  summary: Probe 27017 handshake and list databases.
+  observables:
+  - isMaster response
+  - ListDatabases allowed
+- phase: initial-access
+  summary: Read collections and admin users.
+  observables:
+  - find on collections
+  - system.users read
+- phase: execution
+  summary: Application secrets and tokens harvested for reuse.
+  observables:
+  - Credential fields exported
+  - API key usage
+- phase: impact
+  summary: Bulk data theft and ransomware deletion.
+  observables:
+  - Collection drops
+  - Ransom note collection
+detection:
+  sigma_rules:
+  - MongoDB Unauthenticated Connection
+  - Bulk Collection Read
+  - MongoDB Collection Dropped
+  attack_techniques:
+  - T1190
+  - T1530
+  log_sources:
+  - MongoDB log
+  - network flow logs
+  - EDR events
+hardening:
+- Enable authorization
+- Bind to private interfaces
+- Require TLS
+mitigation:
+- Network allowlist
+- Audit logging
+- Backup validation
+references:
+- https://www.mongodb.com/docs/manual/administration/security-checklist/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

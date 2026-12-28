@@ -1,0 +1,59 @@
+id: ac-0130-agent-excessive-agency
+name: Agent excessive agency with broad credentials
+category: ai-llm
+tech_stack:
+- product: LLM agent runtime
+  vendor: Various
+  versions: "Agents with admin credentials and unrestricted tools"
+cve_ids: []
+prerequisites:
+- Agent runs with human-equivalent or admin rights
+- No scoped credentials
+- Actions not reviewed
+stages:
+- phase: recon
+  summary: Map agent permissions and reachable systems.
+  observables:
+  - Tool list with admin scopes
+  - Service account binding
+- phase: initial-access
+  summary: Prompt manipulation or model error triggers high-impact action.
+  observables:
+  - Deletion or role change requests
+  - API calls outside task
+- phase: execution
+  summary: Broad actions executed without approval.
+  observables:
+  - Bulk updates
+  - Permission changes
+- phase: impact
+  summary: Destructive or fraudulent operations at machine speed.
+  observables:
+  - Mass data modification
+  - Financial transactions
+detection:
+  sigma_rules:
+  - Agent Performing Administrative Action Without Approval
+  - Bulk Deletion by Service Identity
+  - Role Grant by Agent Identity
+  attack_techniques:
+  - T1078.004
+  - T1659
+  log_sources:
+  - agent audit log
+  - cloud audit logs
+  - SIEM
+hardening:
+- Scope credentials per task
+- Require approval gates
+- Rate limit destructive tools
+mitigation:
+- Kill switch and budgets
+- Immutable audit trail
+- Segregated environments
+references:
+- https://owasp.org/www-project-top-10-for-large-language-model-applications/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,60 @@
+id: ac-0075-cgroup-release-agent
+name: cgroup v1 release_agent container escape
+category: container
+tech_stack:
+- product: Linux cgroups v1
+  vendor: Linux
+  versions: "Kernels with cgroup v1 release_agent"
+cve_ids:
+- CVE-2022-0492
+prerequisites:
+- Privileged or CAP_SYS_ADMIN container
+- Cgroup v1 mounted
+- No user namespace isolation
+stages:
+- phase: recon
+  summary: Check cgroup version and capabilities inside container.
+  observables:
+  - /proc/self/status CapEff
+  - /sys/fs/cgroup mount type
+- phase: initial-access
+  summary: Container writes release_agent and triggers it.
+  observables:
+  - notify_on_release writes
+  - release_agent path set
+- phase: execution
+  summary: Host command executed as root.
+  observables:
+  - Host process spawned
+  - Files written on host
+- phase: impact
+  summary: Node takeover from container.
+  observables:
+  - Credentials read
+  - Lateral to other pods
+detection:
+  sigma_rules:
+  - Cgroup release_agent Write
+  - Container Spawning Host Process
+  - CAP_SYS_ADMIN Container
+  attack_techniques:
+  - T1611
+  - T1068
+  log_sources:
+  - auditd
+  - Falco
+  - Kubernetes audit log
+hardening:
+- Kernel patch
+- Use cgroup v2
+- Drop CAP_SYS_ADMIN
+mitigation:
+- User namespaces
+- Seccomp
+- Pod security admission
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2022-0492
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

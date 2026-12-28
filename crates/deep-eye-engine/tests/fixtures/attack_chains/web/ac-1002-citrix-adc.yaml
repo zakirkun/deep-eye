@@ -1,0 +1,36 @@
+id: ac-1002-citrix-adc-path-traversal
+name: Citrix ADC path traversal to authenticated console access
+category: vpn-edge
+tech_stack:
+  - product: Citrix ADC
+    vendor: Citrix
+    versions: ">=13.0 <13.0.47.24"
+cve_ids: [CVE-2019-19781]
+prerequisites:
+  - Exposed management interface
+stages:
+  - phase: initial-access
+    summary: Attacker requests a template path that executes arbitrary template expressions
+    observables:
+      - "requests to /vpn/../vpns/ portal endpoints"
+      - "4xx followed by 200 on the same portal path"
+  - phase: execution
+    summary: Commands run in the appliance context after a template is written
+    observables:
+      - "new files under the NetScaler template tree"
+detection:
+  sigma_rules:
+    - Citrix ADC Template Traversal
+  attack_techniques: [T1190]
+  log_sources:
+    - netScaler access log
+hardening:
+  - Apply vendor firmware update
+mitigation:
+  - Block traversal paths at the edge
+references:
+  - https://nvd.nist.gov/vuln/detail/CVE-2019-19781
+safety:
+  authorization: required
+  weaponized: false
+  notes: Defensive detection mapping.

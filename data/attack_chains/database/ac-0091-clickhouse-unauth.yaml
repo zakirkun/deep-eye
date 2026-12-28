@@ -1,0 +1,58 @@
+id: ac-0091-clickhouse-unauth
+name: ClickHouse unauthenticated SQL access
+category: database
+tech_stack:
+- product: ClickHouse
+  vendor: ClickHouse
+  versions: "Default user without password, 8123/9000 exposed"
+cve_ids: []
+prerequisites:
+- HTTP 8123 or native 9000 exposed
+- Default user with empty password
+stages:
+- phase: recon
+  summary: Query /?query=SELECT 1 on 8123.
+  observables:
+  - HTTP 200 with 1
+  - ClickHouse version string
+- phase: initial-access
+  summary: Read system tables and application data.
+  observables:
+  - system.users query
+  - SELECT from app tables
+- phase: execution
+  summary: url() table function used for SSRF or file reads.
+  observables:
+  - url( requests from server
+  - file() table function
+- phase: impact
+  summary: Data theft and internal network reach.
+  observables:
+  - Large exports
+  - Internal service access
+detection:
+  sigma_rules:
+  - ClickHouse Unauthenticated Query
+  - ClickHouse url() Table Function SSRF
+  - Bulk ClickHouse Data Export
+  attack_techniques:
+  - T1190
+  - T1530
+  log_sources:
+  - ClickHouse query log
+  - network flow logs
+  - WAF logs
+hardening:
+- Set passwords and users.xml restrictions
+- Bind to internal
+- Disable url/file functions
+mitigation:
+- Reverse proxy auth
+- Network allowlist
+- Egress restrictions
+references:
+- https://clickhouse.com/docs/en/operations/security-user-credentials
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

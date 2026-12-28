@@ -1,0 +1,66 @@
+id: ac-0030-jenkins-script-console
+name: Jenkins script console abuse to build-agent compromise
+category: ci-cd
+tech_stack:
+- product: Jenkins
+  vendor: Jenkins
+  versions: "2.x with unauthenticated or default admin access"
+cve_ids:
+- CVE-2024-23897
+prerequisites:
+- Jenkins CLI or script console reachable
+- Weak or default admin credentials
+stages:
+- phase: recon
+  summary: Enumerate /script, /cli, /manage and version headers.
+  observables:
+  - X-Jenkins header
+  - /script 200
+- phase: initial-access
+  summary: Groovy console or CLI file-read gives credentials and keys.
+  observables:
+  - POST /script with Groovy
+  - jenkins-cli.jar connections
+- phase: execution
+  summary: Groovy executes commands on controller.
+  observables:
+  - Controller java spawning sh
+  - Pipeline job creation
+- phase: persistence
+  summary: New admin user, API token, or job backdoor.
+  observables:
+  - config.xml changes
+  - New credentials entry
+- phase: impact
+  summary: CI secrets, signing keys, and deployment credentials stolen.
+  observables:
+  - Credential plugin reads
+  - Artifact repository publishing
+detection:
+  sigma_rules:
+  - Jenkins Script Console Access
+  - Jenkins CLI File Read
+  - New Jenkins API Token Created
+  attack_techniques:
+  - T1078
+  - T1059.007
+  - T1552.001
+  log_sources:
+  - Jenkins audit log
+  - Jenkins access log
+  - EDR process events
+hardening:
+- Patch Jenkins
+- Disable CLI over network
+- Enforce SSO and least-privilege roles
+mitigation:
+- Remove script approval bypass
+- Rotate credentials
+- Network allowlist for controller
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2024-23897
+- https://www.jenkins.io/security/advisory/2024-01-24/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

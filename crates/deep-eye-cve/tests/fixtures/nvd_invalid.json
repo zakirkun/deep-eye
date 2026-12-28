@@ -1,0 +1,27 @@
+{
+  "resultsPerPage": 2000,
+  "startIndex": 0,
+  "totalResults": 2,
+  "format": "NVD_CVE",
+  "version": "2.0",
+  "vulnerabilities": [
+    {
+      "cve": {
+        "id": "CVE-2026-0020",
+        "published": "2026-12-19T00:00:00.000",
+        "lastModified": "2026-12-20T09:00:00.000",
+        "vulnStatus": "Analyzed",
+        "descriptions": [{"lang": "en", "value": "Valid sibling record."}]
+      }
+    },
+    {
+      "cve": {
+        "id": "CVE-26-0021",
+        "published": "2026-12-19T00:00:00.000",
+        "lastModified": "2026-12-20T09:30:00.000",
+        "vulnStatus": "Analyzed",
+        "descriptions": [{"lang": "en", "value": "Record with a malformed CVE id."}]
+      }
+    }
+  ]
+}

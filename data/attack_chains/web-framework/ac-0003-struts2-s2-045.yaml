@@ -1,0 +1,67 @@
+id: ac-0003-struts2-s2-045
+name: Struts2 S2-045 Content-Type OGNL command injection
+category: web-framework
+tech_stack:
+- product: Apache Struts
+  vendor: Apache
+  versions: "2.3.5-2.3.31, 2.5.0-2.5.10"
+cve_ids:
+- CVE-2017-5638
+prerequisites:
+- Jakarta multipart parser (default)
+- Public upload or form endpoint
+stages:
+- phase: recon
+  summary: Enumerate .action endpoints and Struts error stack traces.
+  observables:
+  - '*.action 200'
+  - Struts devMode stack trace
+- phase: initial-access
+  summary: OGNL expression embedded in Content-Type of a multipart request.
+  observables:
+  - Malformed Content-Type header
+  - '%{...} in header values'
+- phase: execution
+  summary: OGNL evaluates Runtime exec under web container user.
+  observables:
+  - Process spawn from java
+  - Shell metacharacters in access log
+- phase: persistence
+  summary: Cron or systemd unit dropped for re-entry.
+  observables:
+  - New crontab entry
+  - wget/curl to external host
+- phase: impact
+  summary: Full host compromise; lateral to app DB.
+  observables:
+  - Credential files read
+  - DB connections from web host
+detection:
+  sigma_rules:
+  - Apache Struts Content-Type OGNL Injection Attempt
+  - Web Server Spawning Shell
+  - Cron Job Modification
+  attack_techniques:
+  - T1190
+  - T1059.004
+  - T1053.003
+  log_sources:
+  - webserver access log
+  - Struts application log
+  - auditd execve
+  - Sysmon process creation
+hardening:
+- Upgrade to 2.3.32 / 2.5.10.1+
+- Disable devMode
+- Restrict uploads at edge
+mitigation:
+- WAF OGNL signatures
+- Strip unusual Content-Type headers
+- Least-privilege service account
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2017-5638
+- https://cwiki.apache.org/confluence/display/WW/S2-045
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

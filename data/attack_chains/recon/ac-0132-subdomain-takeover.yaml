@@ -1,0 +1,58 @@
+id: ac-0132-subdomain-takeover
+name: Subdomain takeover via dangling DNS record
+category: recon
+tech_stack:
+- product: DNS CNAME records
+  vendor: Various
+  versions: "Dangling CNAME to deprovisioned SaaS"
+cve_ids: []
+prerequisites:
+- CNAME points to unclaimed cloud or SaaS resource
+- No DNS hygiene process
+stages:
+- phase: recon
+  summary: Enumerate subdomains and resolve CNAME chains.
+  observables:
+  - CNAME to unregistered service
+  - NXDOMAIN on provider host
+- phase: initial-access
+  summary: Claim the dangling service name.
+  observables:
+  - Provider allows registration
+  - Domain verification pending
+- phase: execution
+  summary: Serve content under victim domain.
+  observables:
+  - New certificate for victim subdomain
+  - Phishing page hosted
+- phase: impact
+  summary: Credential phishing and cookie theft.
+  observables:
+  - Users submitting creds
+  - Session hijack
+detection:
+  sigma_rules:
+  - Dangling CNAME Detected
+  - Certificate Issued for Suspicious Subdomain
+  - Content Served on Deprovisioned Host
+  attack_techniques:
+  - T1583.001
+  - T1584.001
+  log_sources:
+  - DNS query logs
+  - CT logs
+  - proxy logs
+hardening:
+- Inventory DNS records and providers
+- Remove stale records
+- Automated takeover checks
+mitigation:
+- CAA records
+- Domain monitoring
+- Certificate transparency alerting
+references:
+- https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/10-Test_for_Subdomain_Takeover
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

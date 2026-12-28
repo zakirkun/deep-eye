@@ -1,0 +1,58 @@
+id: ac-0035-drone-ci-token
+name: Drone CI token and runner abuse
+category: ci-cd
+tech_stack:
+- product: Drone CI
+  vendor: Harness
+  versions: "1.x-2.x"
+cve_ids: []
+prerequisites:
+- Drone server with cookie-based auth
+- Open registration
+- Runners with docker socket
+stages:
+- phase: recon
+  summary: Enumerate Drone API and public build logs.
+  observables:
+  - /api/user 200
+  - /api/repos listing
+- phase: initial-access
+  summary: Stolen session or PAT used to trigger builds.
+  observables:
+  - New build trigger
+  - API token in request
+- phase: execution
+  summary: Pipeline step runs with injected secrets.
+  observables:
+  - docker run from runner
+  - Secrets in step env
+- phase: impact
+  summary: Registry and cluster credentials stolen.
+  observables:
+  - Registry pull/push anomalies
+  - Kubeconfig usage
+detection:
+  sigma_rules:
+  - Drone Build Triggered by New Token
+  - Runner Spawning Privileged Containers
+  attack_techniques:
+  - T1078
+  - T1552.001
+  log_sources:
+  - Drone server log
+  - runner logs
+  - Kubernetes audit log
+hardening:
+- Patch Drone
+- Disable open registration
+- Scope runner privileges
+mitigation:
+- OIDC auth
+- Ephemeral runners
+- Secret managers with short TTL
+references:
+- https://docs.drone.io/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

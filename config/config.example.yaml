@@ -2,7 +2,20 @@
 # Copy this file to config.yaml and update with your settings
 
 # AI Provider Settings
+# Orvex (OpenAI-compatible): set API key via environment, never commit keys:
+#   export ORVEX_API_KEY="ovx_live_..."
+# API docs: https://orvex.id/docs (API base: https://api.orvex.id/v1)
 ai_providers:
+  orvex:
+    enabled: true
+    base_url: "https://api.orvex.id/v1"
+    api_key: "${ORVEX_API_KEY}"
+    model: "orvexa/smart-chat"
+    temperature: 0.2
+    max_tokens: 2000
+    timeout: 60
+    max_retries: 2
+    failover: []
   openai:
     enabled: true
     api_key: "sk-your-openai-api-key-here"
@@ -775,3 +788,34 @@ secrets_scanner:
     domains:
       - "example.com"
       - "example.org"
+
+
+# Optional passive OSINT search backend (SearXNG JSON API enabled)
+search:
+  searxng_url: ""  # e.g. "http://127.0.0.1:8888"; see docker/searxng/
+                   # onboard --searxng-url ... --start-docker; check: deep-eye tools status
+
+# Optional external MCP servers (stdio command or HTTP url). allowed_tools is deny-by-default.
+mcp_servers: []
+#  - name: caido
+#    command: caido-mcp-server
+#    args: ["serve"]
+#    env:
+#      CAIDO_URL: "http://127.0.0.1:8080"
+#      CAIDO_ACCESS_TOKEN: "${CAIDO_ACCESS_TOKEN}"
+#    timeout_secs: 60
+#    allowed_tools: ["*"]  # narrow after: deep-eye mcp tools --server caido
+
+# Rust CLI external pentest tools runtime (Docker Kali; host needs NO pentest binaries)
+# Build the image: scripts/build-kali-tools.sh
+tools:
+  runtime: "docker-kali"
+  container:
+    image: "deep-eye/kali-tools:latest"
+    network: "bridge"          # only none|bridge allowed; host is rejected
+    memory: "512m"
+    cpus: "1.0"
+    pids_limit: 128
+    timeout_secs: 600
+    output_cap_bytes: 262144
+    env: {}                    # explicit allowlist only

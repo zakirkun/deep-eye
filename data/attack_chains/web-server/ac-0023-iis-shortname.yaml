@@ -1,0 +1,57 @@
+id: ac-0023-iis-shortname
+name: IIS 8.3 short filename disclosure
+category: web-server
+tech_stack:
+- product: IIS
+  vendor: Microsoft
+  versions: "6.0-10.0 with tilde enumeration"
+cve_ids: []
+prerequisites:
+- NTFS 8.3 name generation enabled
+- Static file handler returns 404 differently
+stages:
+- phase: recon
+  summary: Probe tilde-based names to infer hidden file names.
+  observables:
+  - HTTP 404 vs 400 differences
+  - ~1 requests
+- phase: initial-access
+  summary: Discovered backup/config names requested directly.
+  observables:
+  - Requests to *.bak, web.config~
+  - 200 on guessed names
+- phase: execution
+  summary: Recover 8.3 short names and reach files outside the web root.
+  observables:
+  - ~1 requests returning 200
+  - Directory listing of short names
+- phase: impact
+  summary: Config and backup disclosure leading to credential theft.
+  observables:
+  - web.config download
+  - DB connection strings in logs
+detection:
+  sigma_rules:
+  - IIS Tilde Enumeration Pattern
+  - Sensitive Backup File Access
+  attack_techniques:
+  - T1083
+  - T1595.002
+  log_sources:
+  - IIS access log
+  - WAF logs
+  - file integrity events
+hardening:
+- Disable 8.3 name creation (fsutil)
+- Block dot-tilde paths
+- Move backups off web root
+mitigation:
+- Request filtering rules
+- URL rewrite deny
+- Periodic exposure scans
+references:
+- https://learn.microsoft.com/en-us/troubleshoot/windows-server/remote/8dot3-name-creation-registry-setting
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,41 @@
+[workspace]
+resolver = "2"
+members = [
+  "crates/deep-eye-core",
+  "crates/deep-eye-cve",
+  "crates/deep-eye-engine",
+  "crates/deep-eye-agent",
+  "crates/deep-eye-ai",
+  "crates/deep-eye-tools",
+  "crates/deep-eye-mcp",
+  "crates/deep-eye-skills",
+  "crates/deep-eye-cli",
+]
+
+[workspace.package]
+version = "1.5.0"
+edition = "2021"
+rust-version = "1.82"
+license = "MIT"
+
+[workspace.dependencies]
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+saphyr-parser = "0.4"
+thiserror = "2"
+anyhow = "1"
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "signal", "time", "sync", "process", "io-util", "io-std", "net"] }
+async-trait = "0.1"
+uuid = { version = "1", features = ["v4", "serde"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter", "fmt"] }
+reqwest = { version = "0.12", default-features = false, features = ["json", "rustls-tls", "stream"] }
+url = "2"
+regex = "1"
+sha2 = "0.10"
+hex = "0.4"
+tempfile = "3"
+rusqlite = { version = "0.44", features = ["bundled"] }
+inventory = "0.3"
+clap = { version = "4", features = ["derive"] }
+dialoguer = "0.11"

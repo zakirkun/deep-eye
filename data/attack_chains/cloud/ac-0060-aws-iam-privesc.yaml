@@ -1,0 +1,64 @@
+id: ac-0060-aws-iam-privesc
+name: AWS IAM privilege escalation via policy abuse
+category: cloud
+tech_stack:
+- product: AWS IAM
+  vendor: AWS
+  versions: "Any account with over-permissive policies"
+cve_ids: []
+prerequisites:
+- Role or user able to create policies, pass roles, or update functions
+- No SCP guardrails
+stages:
+- phase: recon
+  summary: Enumerate permissions with credential-reporting and policy simulation.
+  observables:
+  - iam:GetAccountAuthorizationDetails calls
+  - ListRoles/ListUsers
+- phase: initial-access
+  summary: CreatePolicyVersion or AttachRolePolicy grants admin.
+  observables:
+  - New policy version as default
+  - AttachUserPolicy events
+- phase: execution
+  summary: iam:PassRole plus compute creation runs with elevated role.
+  observables:
+  - CreateFunction with privileged role
+  - RunInstances with instance profile
+- phase: privilege-escalation
+  summary: AssumeRole chaining reaches organization admin.
+  observables:
+  - AssumeRole from new principal
+  - Role trust policy edits
+- phase: impact
+  summary: Account takeover and data exfiltration.
+  observables:
+  - S3 snapshot sharing
+  - KMS key policy change
+detection:
+  sigma_rules:
+  - IAM Policy Version Created and Set Default
+  - PassRole to New Compute Resource
+  - Role Trust Policy Modified
+  attack_techniques:
+  - T1098.003
+  - T1078.004
+  - T1548
+  log_sources:
+  - CloudTrail management events
+  - IAM Access Analyzer
+  - AWS Config
+hardening:
+- SCPs restricting iam:* and PassRole
+- Permission boundaries
+- Break-glass only admin
+mitigation:
+- Just-in-time access
+- Access Analyzer findings
+- Alert on policy changes
+references:
+- https://docs.aws.amazon.com/IAM/latest/UserGuide/access-analyzer-best-practices.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

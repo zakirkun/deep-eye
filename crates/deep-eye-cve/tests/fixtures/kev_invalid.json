@@ -1,0 +1,34 @@
+{
+  "title": "CISA Catalog of Known Exploited Vulnerabilities",
+  "catalogVersion": "2026.12.19",
+  "dateReleased": "2026-12-19T00:00:00.000Z",
+  "count": 2,
+  "vulnerabilities": [
+    {
+      "cveID": "CVE-2021-44228",
+      "vendorProject": "Apache",
+      "product": "Log4j2",
+      "vulnerabilityName": "Apache Log4j2 Remote Code Execution Vulnerability",
+      "dateAdded": "2021-12-10",
+      "shortDescription": "Apache Log4j2 JNDI RCE.",
+      "requiredAction": "Apply updates per vendor instructions.",
+      "dueDate": "2021-12-24",
+      "knownRansomwareCampaignUse": "Known",
+      "notes": "",
+      "cwes": ["CWE-502"]
+    },
+    {
+      "cveID": "NOT-A-CVE",
+      "vendorProject": "Bad",
+      "product": "Entry",
+      "vulnerabilityName": "Malformed id",
+      "dateAdded": "2024-03-01",
+      "shortDescription": "Bad cve id.",
+      "requiredAction": "None.",
+      "dueDate": "2024-03-22",
+      "knownRansomwareCampaignUse": "Unknown",
+      "notes": "",
+      "cwes": []
+    }
+  ]
+}

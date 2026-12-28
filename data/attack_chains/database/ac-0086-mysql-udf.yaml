@@ -1,0 +1,66 @@
+id: ac-0086-mysql-udf
+name: MySQL UDF injection to OS command execution
+category: database
+tech_stack:
+- product: MySQL
+  vendor: Oracle
+  versions: "5.7.x, 8.0.x before fixes"
+cve_ids:
+- CVE-2016-6662
+prerequisites:
+- FILE privilege and writable plugin dir
+- Weak DB credentials
+- No secure_file_priv
+stages:
+- phase: recon
+  summary: Enumerate MySQL version and privileges.
+  observables:
+  - SELECT VERSION()
+  - SHOW VARIABLES plugin_dir
+- phase: initial-access
+  summary: Attacker login with FILE privilege.
+  observables:
+  - Login from new host
+  - Privilege query
+- phase: execution
+  summary: UDF library created and function invoked.
+  observables:
+  - CREATE FUNCTION sys_exec
+  - mysqld child process
+- phase: persistence
+  summary: UDF remains loaded; trigger backdoor added.
+  observables:
+  - New function in mysql.func
+  - Trigger on table
+- phase: impact
+  summary: DB and host compromise; data tampering.
+  observables:
+  - Dump of customer tables
+  - Replication abuse
+detection:
+  sigma_rules:
+  - MySQL CREATE FUNCTION UDF
+  - mysqld Spawning Shell
+  - Suspicious MySQL Trigger Creation
+  attack_techniques:
+  - T1505.001
+  - T1059.004
+  log_sources:
+  - MySQL general log
+  - auditd execve
+  - Sysmon
+hardening:
+- Restrict FILE privilege
+- Set secure_file_priv
+- Harden plugin dir permissions
+mitigation:
+- Least-privilege accounts
+- Network isolation
+- Audit DDL
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2016-6662
+- https://dev.mysql.com/doc/refman/8.0/en/security-guidelines.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

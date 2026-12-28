@@ -1,0 +1,58 @@
+id: ac-0026-lighttpd-traversal
+name: lighttpd path traversal and alias abuse
+category: web-server
+tech_stack:
+- product: lighttpd
+  vendor: lighttpd
+  versions: "<1.4.50 alias traversal"
+cve_ids:
+- CVE-2018-19052
+prerequisites:
+- mod_alias with URL-path alias
+- Public static content
+stages:
+- phase: recon
+  summary: Fingerprint lighttpd and enumerate aliased paths.
+  observables:
+  - 'Server: lighttpd/1.4.x'
+  - /icons/ 200
+- phase: initial-access
+  summary: Traversal through alias reaches filesystem paths.
+  observables:
+  - dot-dot encoded sequences
+  - 200 on sensitive files
+- phase: execution
+  summary: Read one directory above the alias target.
+  observables:
+  - Alias URL with ../ returning 200
+  - Content from parent directory
+- phase: impact
+  summary: File disclosure; potential module-based execution.
+  observables:
+  - Config read
+  - Log disclosure
+detection:
+  sigma_rules:
+  - lighttpd Alias Traversal Attempt
+  - Sensitive File Disclosure via Web
+  attack_techniques:
+  - T1190
+  - T1083
+  log_sources:
+  - lighttpd access log
+  - lighttpd error log
+  - WAF logs
+hardening:
+- Upgrade to 1.4.50+
+- Fix alias definitions
+- Restrict document root
+mitigation:
+- WAF normalization
+- Chroot web server
+- Permissions review
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2018-19052
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

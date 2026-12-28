@@ -1,0 +1,65 @@
+id: ac-0009-wordpress-file-manager-rce
+name: WordPress plugin File Manager unauthenticated upload RCE
+category: web-framework
+tech_stack:
+- product: WordPress File Manager plugin
+  vendor: Reflects
+  versions: "6.0-6.8"
+cve_ids:
+- CVE-2020-25213
+prerequisites:
+- WordPress with File Manager plugin <=6.8 installed and activated
+- Public wp-content
+stages:
+- phase: recon
+  summary: Enumerate plugins via /wp-content/plugins and readme.txt versions.
+  observables:
+  - /wp-content/plugins/wp-file-manager/readme.txt
+  - Plugin assets 200
+- phase: initial-access
+  summary: Unauthenticated elFinder connector accepts file upload.
+  observables:
+  - POST to wp-file-manager/lib/php/connector.minimal.php
+  - Multipart upload
+- phase: execution
+  summary: Uploaded PHP file requested and executed.
+  observables:
+  - GET /wp-content/uploads/*.php 200
+  - php-fpm child process
+- phase: persistence
+  summary: Webshell plus rogue admin user.
+  observables:
+  - New administrator in wp_users
+  - Scheduled task in wp_options
+- phase: impact
+  summary: Defacement, SEO spam, card skimmer injection.
+  observables:
+  - Obfuscated JS in footer
+  - Outbound POST from webshell
+detection:
+  sigma_rules:
+  - WordPress Plugin File Upload to PHP Path
+  - New WordPress Administrator Created
+  - Web Shell POST Beacon
+  attack_techniques:
+  - T1190
+  - T1505.003
+  - T1136.001
+  log_sources:
+  - webserver access log
+  - WordPress debug log
+  - Sysmon process creation
+hardening:
+- Update plugin to 6.9+
+- Disable PHP execution under uploads
+- Remove unused plugins
+mitigation:
+- WAF upload rules
+- File integrity monitoring
+- Restrict wp-admin by IP
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2020-25213
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

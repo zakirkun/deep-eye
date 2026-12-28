@@ -1,0 +1,62 @@
+id: ac-0084-elasticsearch-unauth
+name: Elasticsearch unauthenticated access and scripting RCE
+category: database
+tech_stack:
+- product: Elasticsearch
+  vendor: Elastic
+  versions: "<1.4.5 / exposed 9200 without security"
+cve_ids:
+- CVE-2015-1427
+prerequisites:
+- Elasticsearch HTTP 9200 exposed
+- Dynamic Groovy scripting enabled
+- No xpack security
+stages:
+- phase: recon
+  summary: Query / and /_cat/indices on 9200.
+  observables:
+  - Cluster name and version
+  - Index listing
+- phase: initial-access
+  summary: Search API with dynamic script executes server-side code.
+  observables:
+  - _search with script payload
+  - Unusual script fields
+- phase: execution
+  summary: Command runs as elasticsearch user.
+  observables:
+  - Child process of java
+  - Outbound connections
+- phase: impact
+  summary: Index data theft and host compromise.
+  observables:
+  - Bulk scroll export
+  - Snapshot repository added
+detection:
+  sigma_rules:
+  - Elasticsearch Unauthenticated API Access
+  - Dynamic Script Execution Attempt
+  - Elasticsearch Snapshot Repository Added
+  attack_techniques:
+  - T1190
+  - T1530
+  - T1059.007
+  log_sources:
+  - Elasticsearch audit log
+  - network flow logs
+  - EDR process events
+hardening:
+- Enable security features
+- Disable dynamic scripting
+- Bind to internal network
+mitigation:
+- TLS and auth
+- Network policy
+- Backup access control
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2015-1427
+- https://www.elastic.co/guide/en/elasticsearch/reference/current/security-minimal-setup.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

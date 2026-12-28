@@ -1,0 +1,65 @@
+id: ac-0149-docker-image-typosquat
+name: Container image typosquatting in public registry
+category: supply-chain
+tech_stack:
+- product: Docker Hub
+  vendor: Docker
+  versions: "Organizations pulling unpinned image names"
+cve_ids: []
+prerequisites:
+- Build manifests reference mutable or mistyped image names
+- Registry pull does not verify signatures or digests
+- Attacker registers lookalike namespace or image name
+stages:
+- phase: recon
+  summary: Enumerate image references used by CI and deployment manifests.
+  observables:
+  - Unpinned latest tags in Kubernetes or compose manifests
+  - Lookalike images with high download counts
+- phase: initial-access
+  summary: Publish malicious image under confusable name.
+  observables:
+  - Newly created repository matching typo pattern
+  - Image with similar description but different publisher
+- phase: execution
+  summary: Pipeline pulls attacker image and runs it.
+  observables:
+  - Pull of unexpected digest for familiar image name
+  - Container starts with modified entrypoint
+- phase: persistence
+  summary: Malicious image persists in registry cache or deployment spec.
+  observables:
+  - Reused compromised image tag in multiple workloads
+  - Sidecar or init container deployed unexpectedly
+- phase: impact
+  summary: Credential theft or lateral movement from workload.
+  observables:
+  - Cloud metadata access from container
+  - Secrets mounted into attacker image
+detection:
+  sigma_rules:
+  - Container Image Pulled From Unexpected Registry Namespace
+  - Image Digest Mismatch From Approved Baseline
+  - Container Running With Unapproved Entrypoint
+  attack_techniques:
+  - T1195.002
+  - T1525
+  log_sources:
+  - container runtime audit logs
+  - CI/CD job logs
+  - registry access logs
+hardening:
+- Pin images by digest and verify signatures with cosign or policy controller
+- Restrict pulls to approved registries and namespaces
+- Enable Docker Hub or registry organization verification
+mitigation:
+- Admission controller deny unknown image digests
+- Monitor image pull events for lookalike names
+- SBOM and vulnerability scan before deployment
+references:
+  - https://docs.docker.com/docker-hub/repos/
+  - https://attack.mitre.org/techniques/T1525/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; do not pull or run untrusted images outside a sandbox.

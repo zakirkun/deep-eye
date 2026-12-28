@@ -1,0 +1,59 @@
+id: ac-0094-jwt-alg-none
+name: JWT alg=none signature bypass
+category: crypto-identity
+tech_stack:
+- product: JWT libraries
+  vendor: Various
+  versions: "Accepting alg=none or missing verification"
+cve_ids:
+- CVE-2015-9235
+prerequisites:
+- Server does not pin algorithm
+- Token audience/issuer unchecked
+stages:
+- phase: recon
+  summary: Decode tokens and inspect header claims.
+  observables:
+  - alg field in JWT header
+  - Role claims visible
+- phase: initial-access
+  summary: Forged token with alg none accepted.
+  observables:
+  - Unsigned token accepted
+  - Admin claim access
+- phase: execution
+  summary: Privileged API calls with forged identity.
+  observables:
+  - Admin endpoints 200
+  - Audit shows privileged user
+- phase: impact
+  summary: Privilege escalation and data access.
+  observables:
+  - Bulk data reads
+  - Config changes
+detection:
+  sigma_rules:
+  - JWT Algorithm None Attempt
+  - JWT Missing Signature
+  - Privileged API Access with New Token
+  attack_techniques:
+  - T1550.001
+  - T1078
+  log_sources:
+  - API gateway log
+  - application auth log
+  - WAF logs
+hardening:
+- Pin expected algorithm
+- Verify signature and claims
+- Use maintained JWT library
+mitigation:
+- Short token lifetime
+- Key rotation
+- Token binding
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2015-9235
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

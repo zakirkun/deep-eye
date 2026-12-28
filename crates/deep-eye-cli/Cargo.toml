@@ -1,0 +1,37 @@
+[package]
+name = "deep-eye-cli"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "deep-eye"
+path = "src/main.rs"
+
+[dependencies]
+deep-eye-core = { path = "../deep-eye-core" }
+deep-eye-engine = { path = "../deep-eye-engine" }
+deep-eye-agent = { path = "../deep-eye-agent" }
+deep-eye-ai = { path = "../deep-eye-ai" }
+deep-eye-tools = { path = "../deep-eye-tools" }
+deep-eye-mcp = { path = "../deep-eye-mcp" }
+deep-eye-skills = { path = "../deep-eye-skills" }
+deep-eye-cve = { path = "../deep-eye-cve" }
+serde.workspace = true
+serde_json.workspace = true
+anyhow.workspace = true
+clap.workspace = true
+dialoguer.workspace = true
+ratatui = { version = "0.29", default-features = false, features = ["crossterm", "unstable-rendered-line-info"] }
+crossterm = "0.28"
+unicode-segmentation = "1"
+tokio.workspace = true
+async-trait.workspace = true
+tracing.workspace = true
+tracing-subscriber.workspace = true
+url.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

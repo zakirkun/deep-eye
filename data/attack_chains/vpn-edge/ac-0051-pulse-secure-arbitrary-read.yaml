@@ -1,0 +1,68 @@
+id: ac-0051-pulse-secure-arbitrary-read
+name: Pulse Secure arbitrary file read to VPN compromise
+category: vpn-edge
+tech_stack:
+- product: Pulse Connect Secure
+  vendor: Ivanti
+  versions: "8.1R15.1, 8.2 before 8.2R12.1, 8.3 before 8.3R7.1, 9.0 before 9.0R3.4"
+cve_ids:
+- CVE-2019-11510
+- CVE-2019-11539
+prerequisites:
+- Pulse Secure VPN portal exposed
+- Unpatched build
+stages:
+- phase: recon
+  summary: Detect /dana-na/auth/url_default/welcome.cgi and version.
+  observables:
+  - Pulse portal login
+  - /dana-na paths 200
+- phase: initial-access
+  summary: Encoded traversal reads arbitrary files including credential store.
+  observables:
+  - Traversal in /dana-na/ paths
+  - 200 on sensitive files
+- phase: execution
+  summary: Plaintext and hashed VPN credentials recovered and used.
+  observables:
+  - Successful logins with recovered accounts
+  - Concurrent sessions
+- phase: lateral-movement
+  summary: Internal access and further credential harvesting.
+  observables:
+  - SMB/RDP activity
+  - Kerberos requests
+- phase: impact
+  summary: Mass VPN compromise; CISA emergency directive scope.
+  observables:
+  - Ransomware deployment
+  - Session table tampering
+detection:
+  sigma_rules:
+  - Pulse Secure Path Traversal Attempt
+  - VPN Login with Recovered Credentials
+  - Concurrent VPN Sessions per User
+  attack_techniques:
+  - T1190
+  - T1003
+  - T1078
+  log_sources:
+  - Pulse Secure access log
+  - VPN auth log
+  - AD logon events
+hardening:
+- Patch per Ivanti advisory
+- Reset all VPN credentials
+- Enable host checker and MFA
+mitigation:
+- Terminate exposed portals
+- Monitor for webshell on appliance
+- Egress logging
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2019-11510
+- https://nvd.nist.gov/vuln/detail/CVE-2019-11539
+- https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

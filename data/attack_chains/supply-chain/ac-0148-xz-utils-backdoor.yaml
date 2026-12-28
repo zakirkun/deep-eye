@@ -1,0 +1,66 @@
+id: ac-0148-xz-utils-backdoor
+name: XZ Utils supply chain backdoor
+category: supply-chain
+tech_stack:
+- product: XZ Utils
+  vendor: Tukaani
+  versions: "5.6.0 and 5.6.1"
+cve_ids:
+- CVE-2024-3094
+prerequisites:
+- Distribution build pulls tampered liblzma release tarball
+- systemd-based system exposing sshd linked against liblzma
+- Maintainer account compromise or social engineering in upstream project
+stages:
+- phase: recon
+  summary: Identify package versions and distribution build provenance.
+  observables:
+  - xz/liblzma version 5.6.0 or 5.6.1 installed
+  - Build scripts fetching upstream release archives
+- phase: initial-access
+  summary: Tampered release tarball enters distribution build pipeline.
+  observables:
+  - Extra test files referenced only from build scripts
+  - Build-time code injection during package creation
+- phase: execution
+  summary: Backdoor hooks sshd authentication path via liblzma.
+  observables:
+  - liblzma loaded into sshd process
+  - Unusual network activity from sshd
+- phase: persistence
+  summary: Remote access persists across service restarts.
+  observables:
+  - Modified sshd behavior after restart
+  - Attacker key accepted without normal authentication log
+- phase: impact
+  summary: Unauthorized remote shell access to affected hosts.
+  observables:
+  - Successful SSH session from unexpected source
+  - Interactive command execution in sshd audit trail
+detection:
+  sigma_rules:
+  - XZ Utils 5.6.x Installed On Host
+  - SSHD Loading liblzma
+  - Suspicious SSH Authentication Bypass
+  attack_techniques:
+  - T1195.002
+  - T1554
+  log_sources:
+  - package inventory
+  - sshd logs
+  - EDR process and library telemetry
+hardening:
+- Downgrade to trusted xz version or apply distribution fix
+- Verify release tarballs and reproducible builds
+- Monitor upstream maintainer and build pipeline changes
+mitigation:
+- SBOM detection rule for CVE-2024-3094 affected packages
+- Rotate SSH host and user keys on affected systems
+- Rebuild hosts from known-good images when compromise suspected
+references:
+  - https://www.cve.org/CVERecord?id=CVE-2024-3094
+  - https://www.openwall.com/lists/oss-security/2024/03/29/4
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no backdoor code or build scripts included.

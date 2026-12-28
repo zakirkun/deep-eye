@@ -1,0 +1,64 @@
+id: ac-0066-azure-consent-phishing
+name: Entra ID illicit consent grant phishing
+category: cloud
+tech_stack:
+- product: Microsoft Entra ID
+  vendor: Microsoft
+  versions: "Any tenant with user consent allowed"
+cve_ids: []
+prerequisites:
+- Users allowed to consent to apps
+- No admin consent workflow
+- Mailbox scopes available
+stages:
+- phase: recon
+  summary: Enumerate tenant domains and user naming patterns.
+  observables:
+  - Public tenant info
+  - Entra ID discovery endpoints
+- phase: initial-access
+  summary: User consents to attacker app requesting mail/files scopes.
+  observables:
+  - New service principal consent
+  - OAuth grant events
+- phase: execution
+  summary: Refresh tokens used to read mail and files.
+  observables:
+  - Graph API calls with app identity
+  - Mailbox access
+- phase: persistence
+  summary: App retains grant and adds reply URLs.
+  observables:
+  - Consent persists after password reset
+  - New redirect URI
+- phase: impact
+  summary: BEC and data theft across tenant.
+  observables:
+  - Mail forwarding
+  - File downloads
+detection:
+  sigma_rules:
+  - Illicit OAuth Consent Grant
+  - New Service Principal with Mail Scopes
+  - Graph Mail Access by Unknown App
+  attack_techniques:
+  - T1528
+  - T1566.002
+  log_sources:
+  - Entra ID audit log
+  - Sign-in log
+  - Microsoft 365 unified audit log
+hardening:
+- Restrict user consent to verified publishers
+- Admin consent workflow
+- Conditional access
+mitigation:
+- Review enterprise apps regularly
+- Revoke suspicious grants
+- Defender for Cloud Apps policies
+references:
+- https://learn.microsoft.com/en-us/entra/identity/enterprise-apps/configure-user-consent
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

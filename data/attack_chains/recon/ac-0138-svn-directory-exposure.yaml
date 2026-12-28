@@ -1,0 +1,57 @@
+id: ac-0138-svn-directory-exposure
+name: Exposed Subversion metadata discloses source history
+category: recon
+tech_stack:
+- product: Apache Subversion
+  vendor: Apache
+  versions: "Working copy uploaded with .svn metadata"
+cve_ids: []
+prerequisites:
+- Application deployed from a working copy including .svn directories
+- Web server allows access to hidden metadata folders
+stages:
+- phase: recon
+  summary: Request metadata directories below the web root.
+  observables:
+  - HTTP 200 on /.svn/entries or /.svn/wc.db
+  - Repository URLs disclosed in metadata files
+- phase: initial-access
+  summary: Reconstruct source files from metadata.
+  observables:
+  - Source code or configuration files downloaded
+  - Repository hostname resolved from metadata
+- phase: execution
+  summary: Identify hardcoded credentials and hidden endpoints.
+  observables:
+  - Configuration values referencing internal services
+  - Requests to undocumented administrative paths
+- phase: impact
+  summary: Source disclosure enables targeted exploitation.
+  observables:
+  - Discovery of unpatched vulnerable components
+  - Unauthorized access using leaked credentials
+detection:
+  sigma_rules:
+  - Web Request for Subversion Metadata Directory
+  - HTTP Response Serving wc.db File
+  - Directory Enumeration Burst for Hidden Folders
+  attack_techniques:
+  - T1595.003
+  - T1213
+  log_sources:
+  - web server access log
+  - WAF logs
+hardening:
+- Exclude .svn and .git directories from deployment artifacts
+- Deny dot-directory access at the reverse proxy
+- Rotate any credentials committed to source history
+mitigation:
+- WAF template blocking metadata directory paths
+- Source review pipeline check for hidden VCS folders in builds
+references:
+  - https://owasp.org/www-community/attacks/
+  - https://attack.mitre.org/techniques/T1213/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; source code handling must follow engagement data rules.

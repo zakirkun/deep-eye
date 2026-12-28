@@ -1,0 +1,58 @@
+id: ac-0135-exposed-git-directory
+name: Exposed .git directory source disclosure
+category: recon
+tech_stack:
+- product: Web server static content
+  vendor: Various
+  versions: ".git served under document root"
+cve_ids: []
+prerequisites:
+- Deployment copies .git into web root
+- No deny rule for dotfiles
+stages:
+- phase: recon
+  summary: Probe /.git/HEAD and config.
+  observables:
+  - /.git/HEAD 200
+  - refs listing available
+- phase: initial-access
+  summary: Dump repository objects and reconstruct source.
+  observables:
+  - /.git/objects fetch
+  - Commit history download
+- phase: execution
+  summary: Secrets and endpoints recovered from history.
+  observables:
+  - Historical keys
+  - Internal URLs
+- phase: impact
+  summary: Source disclosure enabling targeted exploitation.
+  observables:
+  - Credential reuse
+  - Vulnerable code identified
+detection:
+  sigma_rules:
+  - Access to .git Directory
+  - Automated Git Object Enumeration
+  - Secret Found in Repository History
+  attack_techniques:
+  - T1592
+  - T1552.001
+  log_sources:
+  - webserver access log
+  - WAF logs
+  - CI deploy logs
+hardening:
+- Deny dotfiles in server config
+- Deploy artifacts not repos
+- Remove .git from images
+mitigation:
+- Build pipeline hygiene
+- Secret scanning in history
+- Post-deploy checks
+references:
+- https://owasp.org/www-project-web-security-testing-guide/latest/4-Web_Application_Security_Testing/02-Configuration_and_Deployment_Management_Testing/05-Enumerate_Infrastructure_and_Application_Admin_Interfaces
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

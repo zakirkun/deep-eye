@@ -1,0 +1,60 @@
+id: ac-0016-jira-template-injection
+name: Jira Server template injection to RCE
+category: web-framework
+tech_stack:
+- product: Jira Server
+  vendor: Atlassian
+  versions: "<8.3.4, <8.4.1, <8.5.1, <8.6.1"
+cve_ids:
+- CVE-2019-11581
+prerequisites:
+- Jira Server/Data Center with contact administrators form enabled
+- SMTP configured
+stages:
+- phase: recon
+  summary: Fingerprint Jira version and /secure/ContactAdministrators!default.jspa.
+  observables:
+  - X-AREQUESTID header
+  - Jira version in footer
+- phase: initial-access
+  summary: Velocity template injection in contact-admin form fields.
+  observables:
+  - POST to ContactAdministrators action
+  - Template syntax in submitted fields
+- phase: execution
+  summary: Server-side template renders and runs Java code.
+  observables:
+  - java child process
+  - Unexpected JVM class load
+- phase: impact
+  summary: Jira admin-level access to projects and secrets.
+  observables:
+  - New admin user
+  - Bulk issue export
+detection:
+  sigma_rules:
+  - Jira ContactAdministrators Template Injection
+  - Unexpected JVM Child Process
+  - Jira Admin Account Creation
+  attack_techniques:
+  - T1190
+  - T1059.007
+  log_sources:
+  - Jira access log
+  - Jira audit log
+  - EDR process events
+hardening:
+- Upgrade to 8.3.4/8.4.1/8.5.1/8.6.1+
+- Disable contact administrators form
+- Restrict public access
+mitigation:
+- WAF template signatures
+- Authentication proxy
+- Audit admin changes
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2019-11581
+- https://jira.atlassian.com/browse/JRASERVER-69532
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

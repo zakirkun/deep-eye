@@ -1,0 +1,62 @@
+id: ac-0053-sonicwall-ssl-vpn-sqli
+name: SonicWall SSL-VPN SQL injection to credential theft
+category: vpn-edge
+tech_stack:
+- product: SonicWall SRA/SMA
+  vendor: SonicWall
+  versions: "SRA 8.x (CVE-2021-20028); SMA 100 10.x (CVE-2019-7481)"
+cve_ids:
+- CVE-2021-20028
+- CVE-2019-7481
+prerequisites:
+- SMA/SRA appliance exposed
+- Unpatched firmware
+stages:
+- phase: recon
+  summary: Fingerprint SonicWall login portal and version.
+  observables:
+  - /cgi-bin/welcome 200
+  - SonicWall branding
+- phase: initial-access
+  summary: Blind SQL injection in the SRA web endpoint allows session/credential extraction (CVE-2021-20028).
+  observables:
+  - SQL syntax in POST body
+  - 500 errors with DB traces
+- phase: execution
+  summary: Recovered VPN credentials are used for authenticated access; CVE-2019-7481 is a separate unauthenticated path-traversal/read issue on SMA 100.
+  observables:
+  - Successful admin login
+  - Appliance shell
+- phase: impact
+  summary: VPN credential dump and internal access.
+  observables:
+  - Session data export
+  - Internal scans
+detection:
+  sigma_rules:
+  - SonicWall Login SQL Injection Attempt
+  - Appliance Admin Login from New Source
+  - VPN Session Data Access
+  attack_techniques:
+  - T1190
+  - T1078
+  log_sources:
+  - SonicWall syslog
+  - VPN auth log
+  - WAF logs
+hardening:
+- Upgrade firmware per PSIRT
+- Reset VPN credentials
+- Enable MFA
+mitigation:
+- Restrict management interface
+- Geo-blocking
+- IDS signatures
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2021-20028
+- https://nvd.nist.gov/vuln/detail/CVE-2019-7481
+- https://psirt.global.sonicwall.com/vuln-detail/SNWLID-2021-0001
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

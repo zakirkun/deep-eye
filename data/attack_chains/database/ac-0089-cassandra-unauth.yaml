@@ -1,0 +1,59 @@
+id: ac-0089-cassandra-unauth
+name: Cassandra unauthenticated CQL access to data
+category: database
+tech_stack:
+- product: Apache Cassandra
+  vendor: Apache
+  versions: "3.x/4.x with AllowAllAuthenticator"
+cve_ids: []
+prerequisites:
+- 9042 reachable
+- Authenticator AllowAll
+- Authorizer AllowAll
+stages:
+- phase: recon
+  summary: Probe 9042 and run system queries.
+  observables:
+  - system.local response
+  - Keyspace enumeration
+- phase: initial-access
+  summary: SELECT data from application keyspaces.
+  observables:
+  - CQL queries from external host
+  - Bulk reads
+- phase: execution
+  summary: User-defined functions or JMX used for execution.
+  observables:
+  - UDF creation
+  - JMX access
+- phase: impact
+  summary: Data theft and integrity tampering.
+  observables:
+  - Large row scans
+  - Truncate or DELETE operations
+detection:
+  sigma_rules:
+  - Cassandra Unauthenticated CQL Session
+  - Bulk Cassandra Read
+  - Cassandra Keyspace Modification
+  attack_techniques:
+  - T1190
+  - T1530
+  log_sources:
+  - Cassandra system log
+  - network flow logs
+  - JMX audit
+hardening:
+- Enable PasswordAuthenticator
+- Restrict 9042/7199
+- Use TLS
+mitigation:
+- Role-based authorizer
+- Network segmentation
+- Query auditing
+references:
+- https://cassandra.apache.org/doc/latest/cassandra/managing/operating/security.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

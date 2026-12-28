@@ -1,0 +1,65 @@
+id: ac-0150-ci-cache-poisoning
+name: CI cache poisoning across trust boundaries
+category: supply-chain
+tech_stack:
+- product: CI/CD cache service
+  vendor: Various
+  versions: "Shared caches writable by untrusted pull requests"
+cve_ids: []
+prerequisites:
+- Forks or untrusted pull requests can write to shared cache keys
+- Trusted release jobs restore cache without scoping by workflow or branch
+- Build cache content is not integrity checked
+stages:
+- phase: recon
+  summary: Map cache keys, restore order and writer permissions.
+  observables:
+  - pull_request workflow writing caches used by release workflow
+  - Cache key based only on lockfile hash
+- phase: initial-access
+  summary: Open pull request that poisons cache artifact.
+  observables:
+  - Cache save step from fork workflow
+  - Modified build output stored under shared key
+- phase: execution
+  summary: Trusted branch restores poisoned cache and builds release.
+  observables:
+  - Release job restores cache written by different workflow
+  - Unexpected binary or dependency in artifact
+- phase: persistence
+  summary: Poisoned cache persists across runs.
+  observables:
+  - Same cache key reused on later builds
+  - Artifact hash drift without source change
+- phase: impact
+  summary: Malicious release or secret exfiltration from trusted job.
+  observables:
+  - Release artifact contains unexpected code
+  - Secrets printed in build logs
+detection:
+  sigma_rules:
+  - CI Cache Written By Pull Request Workflow
+  - Release Workflow Restores Untrusted Cache
+  - Artifact Hash Changed Without Source Commit
+  attack_techniques:
+  - T1195.002
+  - T1554
+  log_sources:
+  - CI/CD audit logs
+  - cache service logs
+  - artifact repository logs
+hardening:
+- Scope cache keys by workflow, branch and trust level
+- Do not allow pull request jobs to write release caches
+- Sign build artifacts and verify provenance
+mitigation:
+- Clear caches after workflow permission changes
+- Require maintainer approval for cache restore across trust boundary
+- Monitor artifact hash drift in release pipeline
+references:
+  - https://docs.github.com/en/actions/using-workflows/caching-dependencies-to-speed-up-workflows
+  - https://attack.mitre.org/techniques/T1195/002/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; test only on owned repositories and CI accounts.

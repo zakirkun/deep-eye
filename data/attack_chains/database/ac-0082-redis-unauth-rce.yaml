@@ -1,0 +1,65 @@
+id: ac-0082-redis-unauth-rce
+name: Redis unauthenticated access to scheduled host execution
+category: database
+tech_stack:
+- product: Redis
+  vendor: Redis
+  versions: "Default config without requirepass"
+cve_ids: []
+prerequisites:
+- Redis 6379 reachable from untrusted network
+- No requirepass
+- Protected-mode disabled
+stages:
+- phase: recon
+  summary: Probe 6379 with INFO and CONFIG GET.
+  observables:
+  - INFO server response
+  - CONFIG GET dir 200
+- phase: initial-access
+  summary: Keys and config written to alter persistence paths.
+  observables:
+  - CONFIG SET dir
+  - dir/dbfilename changes
+- phase: execution
+  summary: Module load or cron/authorized_keys write runs commands.
+  observables:
+  - MODULE LOAD
+  - New cron entry or SSH key
+- phase: persistence
+  summary: Rogue replica or module persists.
+  observables:
+  - REPLICAOF to external host
+  - Loaded module in memory
+- phase: impact
+  summary: Host takeover and data cache theft.
+  observables:
+  - Session token dump
+  - Lateral service access
+detection:
+  sigma_rules:
+  - Redis Unauthenticated Access
+  - Redis CONFIG SET from Unusual Source
+  - Redis MODULE LOAD
+  attack_techniques:
+  - T1190
+  - T1059.004
+  - T1547.001
+  log_sources:
+  - Redis log
+  - auditd execve
+  - network flow logs
+hardening:
+- Set requirepass and ACLs
+- Bind to loopback
+- Disable dangerous commands (rename-command)
+mitigation:
+- Network policy
+- TLS for Redis
+- Runtime monitoring of CONFIG
+references:
+- https://redis.io/docs/latest/operate/oss_and_stack/management/security/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

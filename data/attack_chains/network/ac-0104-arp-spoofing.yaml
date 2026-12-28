@@ -1,0 +1,58 @@
+id: ac-0104-arp-spoofing
+name: ARP spoofing for on-path interception
+category: network
+tech_stack:
+- product: Ethernet/ARP
+  vendor: Various
+  versions: "Dynamic ARP without inspection"
+cve_ids: []
+prerequisites:
+- Same L2 segment
+- No Dynamic ARP Inspection
+- No port security
+stages:
+- phase: recon
+  summary: Map hosts and gateway MACs.
+  observables:
+  - ARP table dumps
+  - Passive traffic analysis
+- phase: initial-access
+  summary: Gratuitous ARP claims gateway IP.
+  observables:
+  - Duplicate MAC warnings
+  - MAC flapping
+- phase: execution
+  summary: Traffic intercepted or modified.
+  observables:
+  - TLS downgrade attempts
+  - Credential capture
+- phase: impact
+  summary: Session hijack and data theft.
+  observables:
+  - Cleartext credential capture
+  - Protocol manipulation
+detection:
+  sigma_rules:
+  - ARP Reply Conflict
+  - Gratuitous ARP Flood
+  - MAC Address Flapping
+  attack_techniques:
+  - T1557.002
+  log_sources:
+  - switch logs
+  - NetFlow
+  - IDS
+hardening:
+- Enable Dynamic ARP Inspection
+- Port security
+- Static ARP for critical hosts
+mitigation:
+- 802.1X
+- Network segmentation
+- Encrypted protocols
+references:
+- https://www.cisco.com/c/en/us/td/docs/switches/lan/catalyst4500/configuration/guide/dai.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,64 @@
+id: ac-0073-privileged-container-escape
+name: Privileged container to host escape
+category: container
+tech_stack:
+- product: Kubernetes
+  vendor: CNCF
+  versions: "Pods with privileged: true or hostPID"
+cve_ids: []
+prerequisites:
+- Privileged pod or hostPID/hostNetwork allowed
+- No Pod Security Standards
+stages:
+- phase: recon
+  summary: Enumerate pods with privileged specs.
+  observables:
+  - kubectl get pods -o yaml
+  - securityContext privileged true
+- phase: initial-access
+  summary: Privileged pod with host mount accesses node filesystem.
+  observables:
+  - Host path mounts
+  - nsenter availability
+- phase: execution
+  summary: Host namespaces entered; kubelet credentials read.
+  observables:
+  - Process in host PID namespace
+  - kubelet config read
+- phase: persistence
+  summary: DaemonSet deployed across nodes.
+  observables:
+  - New privileged DaemonSet
+  - Static pod drop
+- phase: impact
+  summary: Cluster-wide compromise.
+  observables:
+  - Secrets across namespaces
+  - Cloud node role abuse
+detection:
+  sigma_rules:
+  - Privileged Pod Created
+  - Host PID Namespace Access from Container
+  - Privileged DaemonSet Deployment
+  attack_techniques:
+  - T1611
+  - T1610
+  - T1613
+  log_sources:
+  - Kubernetes audit log
+  - Falco alerts
+  - cloud audit logs
+hardening:
+- Pod Security Standards restricted
+- OPA/Kyverno deny privileged
+- Admission policies
+mitigation:
+- Runtime detection
+- Node isolation
+- Kubelet read-only port disabled
+references:
+- https://kubernetes.io/docs/concepts/security/pod-security-standards/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

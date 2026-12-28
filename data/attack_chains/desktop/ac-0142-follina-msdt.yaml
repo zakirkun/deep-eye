@@ -1,0 +1,61 @@
+id: ac-0142-follina-msdt
+name: Microsoft Office Follina remote code execution via MSDT
+category: desktop
+tech_stack:
+- product: Microsoft Office
+  vendor: Microsoft
+  versions: "Word and Office builds vulnerable to CVE-2022-30190"
+cve_ids:
+- CVE-2022-30190
+prerequisites:
+- Victim opens crafted Office document
+- Microsoft Support Diagnostic Tool is available
+- Macro security or Protected View does not block external template fetch
+stages:
+- phase: recon
+  summary: Identify Office versions and diagnostic tool presence.
+  observables:
+  - Office build number below June 2022 patch level
+  - msdt.exe present on endpoint
+- phase: initial-access
+  summary: Deliver document through email or chat.
+  observables:
+  - Office document received from external sender
+  - Embedded external relationship in document XML
+- phase: execution
+  summary: MSDT retrieves remote payload via diagnostic URL.
+  observables:
+  - msdt.exe child process of WINWORD.EXE
+  - Outbound HTTP request to diagnostic callback URL
+- phase: impact
+  summary: Arbitrary command execution in user context.
+  observables:
+  - PowerShell or cmd child of msdt.exe
+  - Persistence created in user startup folder
+detection:
+  sigma_rules:
+  - MSDT Remote URL Execution From Office
+  - WINWORD Spawning MSDT.EXE
+  - Office Document With External Relationship
+  attack_techniques:
+  - T1203
+  - T1566.001
+  log_sources:
+  - process creation telemetry
+  - Office telemetry
+  - proxy logs
+hardening:
+- Apply June 2022 Office and Windows cumulative updates
+- Disable MSDT URL protocol where not required
+- Block macros and external templates from internet origins
+mitigation:
+- Defender ASR rules for Office child processes
+- Block outbound msdt.exe network access
+- EDR hunting for WINWORD to msdt lineage
+references:
+  - https://nvd.nist.gov/vuln/detail/CVE-2022-30190
+  - https://msrc.microsoft.com/update-guide/vulnerability/CVE-2022-30190
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no exploit documents or payload code included.

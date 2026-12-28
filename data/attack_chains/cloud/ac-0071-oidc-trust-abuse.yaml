@@ -1,0 +1,59 @@
+id: ac-0071-oidc-trust-abuse
+name: CI OIDC trust policy abuse to cloud takeover
+category: cloud
+tech_stack:
+- product: AWS IAM OIDC federation
+  vendor: AWS
+  versions: "GitHub Actions OIDC role trust"
+cve_ids: []
+prerequisites:
+- Role trust allows repo:ref wildcard
+- Any branch can assume role
+- Broad role permissions
+stages:
+- phase: recon
+  summary: Inspect public workflows for role ARNs.
+  observables:
+  - aws-actions/configure-aws-credentials steps
+  - Role ARN in YAML
+- phase: initial-access
+  summary: Open PR workflow requests token for permissive subject claim.
+  observables:
+  - AssumeRoleWithWebIdentity from fork
+  - Token from unexpected ref
+- phase: execution
+  summary: Role credentials used against account.
+  observables:
+  - API calls from CI IP ranges
+  - Resource enumeration
+- phase: impact
+  summary: Deployment and data compromise.
+  observables:
+  - ECS/Lambda changes
+  - S3 access
+detection:
+  sigma_rules:
+  - OIDC AssumeRole from Unexpected Repository
+  - Wildcard Subject Claim in Role Trust
+  - CI Role Used Outside Pipeline
+  attack_techniques:
+  - T1078.004
+  - T1550.001
+  log_sources:
+  - CloudTrail
+  - GitHub audit log
+  - IAM Access Analyzer
+hardening:
+- Scope sub claims to repo:ref:environment
+- Use environment protection
+- Least-privilege role
+mitigation:
+- Access Analyzer for unused access
+- Alert on trust policy changes
+- Short session duration
+references:
+- https://docs.github.com/en/actions/deployment/security-hardening-your-deployments/configuring-openid-connect-in-amazon-web-services
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

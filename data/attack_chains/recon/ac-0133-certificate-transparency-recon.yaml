@@ -1,0 +1,59 @@
+id: ac-0133-certificate-transparency-recon
+name: Certificate transparency enumeration of attack surface
+category: recon
+tech_stack:
+- product: Certificate Transparency logs
+  vendor: Various
+  versions: "Public CT logs for organization domains"
+cve_ids: []
+prerequisites:
+- Certificates issued publicly
+- No inventory of issued certs
+- Internal hostnames in SANs
+stages:
+- phase: recon
+  summary: Query CT logs for domain patterns.
+  observables:
+  - crt.sh results
+  - New subdomains discovered
+- phase: initial-access
+  summary: Resolve discovered hostnames.
+  observables:
+  - DNS records for internal names
+  - Exposed admin interfaces
+- phase: execution
+  summary: Target exposed panels or staging hosts.
+  observables:
+  - Login pages on new hosts
+  - Version disclosure
+- phase: impact
+  summary: Expanded attack surface leading to compromise.
+  observables:
+  - Credential attacks on staging
+  - Data exposure
+detection:
+  sigma_rules:
+  - CT Log Query for Organization Domain
+  - Access to Non-Public Hostname
+  - Certificate Issued Outside Policy
+  attack_techniques:
+  - T1596.003
+  - T1590.002
+  log_sources:
+  - CT log monitoring
+  - DNS logs
+  - WAF logs
+hardening:
+- Monitor CT for your domains
+- Keep internal names out of public certs
+- Automate decommissioning
+mitigation:
+- Split-horizon naming
+- CAA policy
+- Asset inventory sync
+references:
+- https://certificate.transparency.dev/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

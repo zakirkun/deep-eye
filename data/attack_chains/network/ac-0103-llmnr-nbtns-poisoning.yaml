@@ -1,0 +1,64 @@
+id: ac-0103-llmnr-nbtns-poisoning
+name: LLMNR/NBT-NS poisoning for credential capture
+category: network
+tech_stack:
+- product: LLMNR
+  vendor: Microsoft
+  versions: "Enabled by default on Windows"
+cve_ids: []
+prerequisites:
+- LLMNR or NBT-NS enabled
+- Unicast NBNS responses not filtered
+- NTLM hash capture possible
+stages:
+- phase: recon
+  summary: Passive capture of multicast name queries.
+  observables:
+  - LLMNR queries on 5355
+  - NBT-NS queries on 137
+- phase: initial-access
+  summary: Spoofed name resolution responses.
+  observables:
+  - Responses from non-DNS hosts
+  - Auth to attacker host
+- phase: execution
+  summary: NTLMv2 hashes captured.
+  observables:
+  - NTLM auth attempts
+  - Hash in responder log
+- phase: privilege-escalation
+  summary: Offline crack or relay to SMB.
+  observables:
+  - Cracked credentials
+  - Successful relay
+- phase: impact
+  summary: Lateral movement and data access.
+  observables:
+  - SMB connections
+  - Admin logons
+detection:
+  sigma_rules:
+  - LLMNR Query Storm
+  - NBT-NS Spoofed Response
+  - NTLM Authentication to Unexpected Host
+  attack_techniques:
+  - T1557.001
+  - T1110.002
+  log_sources:
+  - Zeek/Suricata
+  - Windows DNS client log
+  - EDR
+hardening:
+- Disable LLMNR and NBT-NS via GPO
+- Enforce DNS over internal resolvers
+- Require SMB signing
+mitigation:
+- Network access control
+- Honeytokens
+- Monitor for rogue responders
+references:
+- https://learn.microsoft.com/en-us/windows-server/networking/dns/deploy/dns-policies-overview
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

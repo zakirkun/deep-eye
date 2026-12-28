@@ -1,0 +1,68 @@
+id: ac-0069-eks-gke-misconfig
+name: Managed Kubernetes public endpoint and permissive RBAC
+category: cloud
+tech_stack:
+- product: Amazon EKS
+  vendor: AWS
+  versions: "Public API endpoint without CIDR restriction"
+- product: Google GKE
+  vendor: Google Cloud
+  versions: "Public control plane without authorized networks"
+cve_ids: []
+prerequisites:
+- Public cluster endpoint
+- Weak auth mapping (aws-auth or legacy ABAC)
+- Nodes with broad instance roles
+stages:
+- phase: recon
+  summary: Discover API servers via certificate transparency and scans.
+  observables:
+  - kube-apiserver on 443
+  - TLS cert SANs
+- phase: initial-access
+  summary: Anonymous or weak token auth reaches API.
+  observables:
+  - Unauthenticated /version 200
+  - kubectl auth can-i
+- phase: execution
+  summary: Workload deployed to steal node credentials.
+  observables:
+  - New pod with host mounts
+  - IMDS access from pod
+- phase: privilege-escalation
+  summary: aws-auth ConfigMap edit adds system:masters.
+  observables:
+  - ConfigMap change
+  - New admin identity
+- phase: impact
+  summary: Cloud account access via node roles.
+  observables:
+  - EC2/GCE API calls
+  - Registry push
+detection:
+  sigma_rules:
+  - EKS aws-auth ConfigMap Modified
+  - Anonymous API Server Access
+  - Pod Accessing Node Metadata
+  attack_techniques:
+  - T1133
+  - T1078.004
+  - T1610
+  log_sources:
+  - EKS/GKE audit logs
+  - CloudTrail
+  - Kubernetes audit log
+hardening:
+- Private endpoints with CIDR allowlists
+- IRSA / Workload Identity
+- Disable legacy ABAC
+mitigation:
+- Admission policies
+- Node role least privilege
+- Regular access review
+references:
+- https://docs.aws.amazon.com/eks/latest/userguide/cluster-endpoint.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

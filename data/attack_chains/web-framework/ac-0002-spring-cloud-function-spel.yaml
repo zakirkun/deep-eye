@@ -1,0 +1,62 @@
+id: ac-0002-spring-cloud-function-spel
+name: Spring Cloud Function SpEL injection in function routing
+category: web-framework
+tech_stack:
+- product: Spring Cloud Function
+  vendor: VMware
+  versions: "3.0.0-3.0.6, 3.1.0-3.1.5, 3.2.0-3.2.2"
+cve_ids:
+- CVE-2022-22963
+prerequisites:
+- Routing expression enabled (spring.cloud.function.routing-expression)
+- Reachable function endpoint
+stages:
+- phase: recon
+  summary: Detect exposed function endpoints and routing behaviour.
+  observables:
+  - /functionRouter returns 200/405
+  - Spring Cloud Function banner
+- phase: initial-access
+  summary: Malicious routing-expression header evaluated as SpEL.
+  observables:
+  - spring.cloud.function.routing-expression header
+  - SpEL construction strings in request
+- phase: execution
+  summary: Command executed via SpEL Runtime expression.
+  observables:
+  - java spawning sh/bash
+  - Obfuscated T(java.lang.Runtime) in logs
+- phase: impact
+  summary: Host compromise with container service-account reach.
+  observables:
+  - Process tree java->bash
+  - Cloud metadata queries
+detection:
+  sigma_rules:
+  - SpEL Expression in HTTP Header
+  - Suspicious Child Process of Java Behind Reverse Proxy
+  - Cloud Metadata API Request from Container
+  attack_techniques:
+  - T1190
+  - T1059.004
+  - T1055
+  log_sources:
+  - webserver access log
+  - Spring Cloud Function app log
+  - Sysmon process creation
+  - VPC flow logs
+hardening:
+- Upgrade to 3.2.3+ / 3.1.6+
+- Disable function routing expression
+- Block Runtime/ProcessBuilder SpEL
+mitigation:
+- WAF rule on routing-expression header
+- Do not expose functionRouter publicly
+- Enforce IMDSv2
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2022-22963
+- https://spring.io/security/cve-2022-22963
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

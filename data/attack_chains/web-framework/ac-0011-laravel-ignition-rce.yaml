@@ -1,0 +1,60 @@
+id: ac-0011-laravel-ignition-rce
+name: Laravel debug mode Ignition log poisoning RCE
+category: web-framework
+tech_stack:
+- product: Laravel Ignition
+  vendor: Facade
+  versions: "<2.5.2"
+cve_ids:
+- CVE-2021-3129
+prerequisites:
+- APP_DEBUG=true
+- Ignition enabled
+- Writable log files
+stages:
+- phase: recon
+  summary: Trigger exception to confirm debug page and Ignition.
+  observables:
+  - Whoops stack trace
+  - _ignition/health-check 200
+- phase: initial-access
+  summary: Log file poisoned via crafted error, then solution endpoint invoked.
+  observables:
+  - Requests producing log lines with encoded data
+  - POST _ignition/execute-solution
+- phase: execution
+  summary: Phar deserialization gadget runs code.
+  observables:
+  - php child process
+  - Phar files in storage/logs
+- phase: impact
+  summary: App key and DB credentials exposed.
+  observables:
+  - Reads of .env
+  - DB dumps
+detection:
+  sigma_rules:
+  - Laravel Debug Page Exposed
+  - Ignition Execute Solution Request
+  - Phar Deserialization Indicator
+  attack_techniques:
+  - T1190
+  - T1059.004
+  log_sources:
+  - webserver access log
+  - Laravel log
+  - EDR process events
+hardening:
+- Upgrade Ignition to 2.5.2+
+- Set APP_DEBUG=false in production
+- Restrict log file permissions
+mitigation:
+- WAF block _ignition
+- Disable Whoops
+- Rotate APP_KEY after exposure
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2021-3129
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

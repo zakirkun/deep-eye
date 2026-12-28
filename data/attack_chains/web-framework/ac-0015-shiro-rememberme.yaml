@@ -1,0 +1,66 @@
+id: ac-0015-shiro-rememberme
+name: Apache Shiro RememberMe deserialization RCE
+category: web-framework
+tech_stack:
+- product: Apache Shiro
+  vendor: Apache
+  versions: "<1.2.5, default key cases <1.7.1"
+cve_ids:
+- CVE-2016-4437
+prerequisites:
+- Shiro RememberMe cookie accepted
+- Default or leaked cipher key
+stages:
+- phase: recon
+  summary: Detect rememberMe=deleteMe Set-Cookie on 302 responses.
+  observables:
+  - 'Set-Cookie: rememberMe=deleteMe'
+  - /login redirects
+- phase: initial-access
+  summary: Forged RememberMe cookie with serialized payload encrypted under known key.
+  observables:
+  - Long base64 rememberMe cookie
+  - Cookies failing deserialization
+- phase: execution
+  summary: Deserialization gadget executes commands.
+  observables:
+  - java child process
+  - Outbound LDAP/HTTP
+- phase: persistence
+  summary: Framework filter or servlet backdoor.
+  observables:
+  - New filter in web.xml
+  - Modified JAR
+- phase: impact
+  summary: Full app server compromise.
+  observables:
+  - DB creds read
+  - Lateral movement
+detection:
+  sigma_rules:
+  - Shiro RememberMe Cookie Deserialization Attempt
+  - Java Deserialization Child Process
+  - Web Shell Deployment
+  attack_techniques:
+  - T1190
+  - T1059.007
+  - T1505.003
+  log_sources:
+  - webserver access log
+  - JVM application log
+  - EDR process events
+hardening:
+- Upgrade Shiro to 1.7.1+
+- Rotate cipher key
+- Disable RememberMe
+mitigation:
+- WAF on oversized rememberMe cookies
+- Java deserialization agent
+- Egress filtering
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2016-4437
+- https://shiro.apache.org/security.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

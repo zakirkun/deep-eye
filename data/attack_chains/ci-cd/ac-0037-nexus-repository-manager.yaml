@@ -1,0 +1,68 @@
+id: ac-0037-nexus-repository-manager
+name: Nexus Repository Manager RCE and artifact poisoning
+category: ci-cd
+tech_stack:
+- product: Nexus Repository Manager
+  vendor: Sonatype
+  versions: "<3.68.1, <3.69.0 (CVE-2024-4956)"
+cve_ids:
+- CVE-2024-4956
+- CVE-2019-7238
+prerequisites:
+- Nexus exposed without auth for read
+- Script API reachable by admin
+stages:
+- phase: recon
+  summary: Enumerate /service/rest/v1/status and version.
+  observables:
+  - /service/rest/v1/status 200
+  - Nexus UI title
+- phase: initial-access
+  summary: Path traversal reads config or script API executes.
+  observables:
+  - Encoded traversal to /etc
+  - POST /service/rest/v1/script
+- phase: execution
+  summary: Groovy script runs on Nexus JVM.
+  observables:
+  - java child process
+  - Repository task creation
+- phase: persistence
+  summary: Malicious artifact uploaded to hosted repo.
+  observables:
+  - New component in release repo
+  - Checksum mismatch
+- phase: impact
+  summary: Dependency poisoning across consumer builds.
+  observables:
+  - Downstream build downloads
+  - Signature failures
+detection:
+  sigma_rules:
+  - Nexus Script API Execution
+  - Nexus Path Traversal Access
+  - Artifact Uploaded to Release Repository
+  attack_techniques:
+  - T1190
+  - T1195.002
+  - T1505.003
+  log_sources:
+  - Nexus request log
+  - Nexus audit log
+  - artifact repository audit
+hardening:
+- Upgrade Nexus
+- Disable anonymous read
+- Restrict script API
+mitigation:
+- Repository content signing
+- Reverse proxy auth
+- Artifact allowlisting
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2024-4956
+- https://nvd.nist.gov/vuln/detail/CVE-2019-7238
+- https://help.sonatype.com/en/security-advisories.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

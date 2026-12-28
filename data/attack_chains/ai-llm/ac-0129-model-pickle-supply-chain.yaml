@@ -1,0 +1,65 @@
+id: ac-0129-model-pickle-supply-chain
+name: Model artifact deserialization via pickle
+category: ai-llm
+tech_stack:
+- product: PyTorch model artifacts
+  vendor: PyTorch Foundation
+  versions: "torch.load without weights_only"
+cve_ids:
+- CVE-2025-32434
+prerequisites:
+- Model loaded from untrusted hub
+- Legacy pickle format
+- No artifact scanning
+stages:
+- phase: recon
+  summary: Identify model sources and loading code.
+  observables:
+  - torch.load calls
+  - Hugging Face repo ids
+- phase: initial-access
+  summary: Malicious checkpoint downloaded and loaded.
+  observables:
+  - New model revision
+  - Unexpected file types in repo
+- phase: execution
+  summary: Deserialization executes code at load.
+  observables:
+  - Python child process
+  - Outbound connection during load
+- phase: persistence
+  summary: Implant in site-packages or startup hook.
+  observables:
+  - Modified sitecustomize
+  - New cron or service
+- phase: impact
+  summary: Host and training data compromise.
+  observables:
+  - Dataset exfiltration
+  - Credential access
+detection:
+  sigma_rules:
+  - Model Load Followed by Outbound Connection
+  - Pickle Deserialization in Python Process
+  - Unexpected Python Subprocess
+  attack_techniques:
+  - T1195.002
+  - T1059.006
+  log_sources:
+  - EDR
+  - model registry audit
+  - network logs
+hardening:
+- Use safetensors
+- Set weights_only=True
+- Scan artifacts before load
+mitigation:
+- Model signing
+- Sandboxed loading
+- Registry allowlist
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2025-32434
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

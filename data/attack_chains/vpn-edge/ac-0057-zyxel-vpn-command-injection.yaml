@@ -1,0 +1,65 @@
+id: ac-0057-zyxel-vpn-command-injection
+name: Zyxel firewall VPN OS command injection
+category: vpn-edge
+tech_stack:
+- product: Zyxel ZyWALL/USG
+  vendor: Zyxel
+  versions: "4.60, 5.00-5.30 before patch"
+cve_ids:
+- CVE-2022-30525
+prerequisites:
+- Zyxel firewall with VPN or HTTP admin enabled
+- Default admin password unchanged
+stages:
+- phase: recon
+  summary: Fingerprint Zyxel login and firmware version.
+  observables:
+  - / 200 Zyxel portal
+  - Firmware string in JS
+- phase: initial-access
+  summary: Crafted HTTP request to VPN endpoint injects OS commands.
+  observables:
+  - POST to /ztp/cgi-bin/handler
+  - Unusual command strings
+- phase: execution
+  summary: Commands run as nobody on appliance.
+  observables:
+  - Outbound connections from firewall
+  - Config export
+- phase: persistence
+  summary: Admin account created; firmware setting changed.
+  observables:
+  - New admin user
+  - Remote management enabled
+- phase: impact
+  summary: Firewall control and internal network exposure.
+  observables:
+  - NAT rule changes
+  - VPN user added
+detection:
+  sigma_rules:
+  - Zyxel Firewall OS Command Injection Attempt
+  - New Firewall Administrator
+  - Remote Management Enabled Externally
+  attack_techniques:
+  - T1190
+  - T1059.004
+  log_sources:
+  - Zyxel syslog
+  - firewall audit log
+  - NetFlow
+hardening:
+- Patch per Zyxel advisory
+- Change default credentials
+- Disable WAN admin
+mitigation:
+- Restrict management VLAN
+- Egress monitoring
+- Config backup diff
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2022-30525
+- https://www.zyxel.com/global/en/support/security-advisories/zyxel-security-advisory-for-os-command-injection-vulnerability-in-firewalls
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

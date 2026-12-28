@@ -1,0 +1,36 @@
+id: ac-1004-kubernetes-crio-escape
+name: Container runtime escape via host path handling
+category: container
+tech_stack:
+  - product: CRI-O
+    vendor: Red Hat
+    versions: "<1.24.6"
+cve_ids: [CVE-2022-0811]
+prerequisites:
+  - Ability to schedule a pod in the cluster
+stages:
+  - phase: privilege-escalation
+    summary: Attacker schedules a pod with crafted sysctl values that leak into the host namespace
+    observables:
+      - "pod creation with unusual kernel parameter annotations"
+  - phase: lateral-movement
+    summary: Escalated process reaches the node and other pods on it
+    observables:
+      - "processes in host PID namespace"
+detection:
+  sigma_rules:
+    - Suspicious Pod Sysctl
+  attack_techniques: [T1610, T1611]
+  log_sources:
+    - kubernetes audit log
+    - node auditd
+hardening:
+  - Upgrade CRI-O to a patched version
+mitigation:
+  - Admission policy rejecting unsafe sysctls
+references:
+  - https://nvd.nist.gov/vuln/detail/CVE-2022-0811
+safety:
+  authorization: recommended
+  weaponized: false
+  notes: Defensive only.

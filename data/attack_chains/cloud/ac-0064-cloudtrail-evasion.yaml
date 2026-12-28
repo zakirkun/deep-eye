@@ -1,0 +1,59 @@
+id: ac-0064-cloudtrail-evasion
+name: CloudTrail evasion through logging tampering
+category: cloud
+tech_stack:
+- product: AWS CloudTrail
+  vendor: AWS
+  versions: "Trails without log file validation or multi-region"
+cve_ids: []
+prerequisites:
+- Permissions to StopLogging/DeleteTrail
+- Single-region trail
+- No org trail
+stages:
+- phase: recon
+  summary: Enumerate trails and logging status via API.
+  observables:
+  - DescribeTrails calls
+  - GetTrailStatus polling
+- phase: initial-access
+  summary: StopLogging or trail deletion in used region.
+  observables:
+  - StopLogging event
+  - DeleteTrail event
+- phase: execution
+  summary: Actions performed in unlogged region.
+  observables:
+  - API activity outside trail coverage
+  - Event history gaps
+- phase: impact
+  summary: Undetected resource abuse and persistence.
+  observables:
+  - New IAM users
+  - Crypto-mining instances
+detection:
+  sigma_rules:
+  - CloudTrail Logging Stopped
+  - Trail Deleted or Modified
+  - Activity in Unmonitored Region
+  attack_techniques:
+  - T1562.008
+  - T1070.004
+  log_sources:
+  - CloudTrail
+  - AWS Config
+  - GuardDuty
+hardening:
+- Organization trail with immutable bucket
+- Log file validation
+- SCP denying StopLogging
+mitigation:
+- CloudTrail Lake queries
+- Alert on trail changes
+- Cross-account log archive
+references:
+- https://docs.aws.amazon.com/awscloudtrail/latest/userguide/best-practices-security.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

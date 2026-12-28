@@ -1,0 +1,68 @@
+id: ac-0001-spring4shell
+name: 'Spring4Shell: Spring MVC data-binding to Tomcat webshell drop'
+category: web-framework
+tech_stack:
+- product: Spring Framework
+  vendor: VMware
+  versions: "5.2.0-5.2.19, 5.3.0-5.3.17"
+cve_ids:
+- CVE-2022-22965
+prerequisites:
+- Spring MVC or WebFlux app on JDK 9+
+- Tomcat with write-enabled default servlet
+- Exposed parameter-bound endpoint
+stages:
+- phase: recon
+  summary: Fingerprint Spring error pages and API endpoints; enumerate controlled method bindings.
+  observables:
+  - HTTP 400 Spring error trace
+  - /actuator/health present
+  - 'Server: Apache-Coyote'
+- phase: initial-access
+  summary: Attacker abuses class-loader data binding on a POJO parameter to reach Tomcat logging properties.
+  observables:
+  - POST with class.module.* parameters
+  - 500 with class loading errors
+  - WAF alert on class.module
+- phase: execution
+  summary: JSP written into web root by the modified access-log valve, then requested.
+  observables:
+  - New .jsp/.jspx in webapps
+  - GET to unusual JSP path returning 200
+  - java.lang.ProcessBuilder in logs
+- phase: impact
+  summary: Webshell gives app-server user access; credential and config theft follows.
+  observables:
+  - Outbound connections from Tomcat user
+  - web.xml and config reads
+  - New process from java
+detection:
+  sigma_rules:
+  - Spring Framework class.module Parameter Binding Attempt
+  - Web Shell Written Under Tomcat Webapp Root
+  - Suspicious Child Process of Java Servlet Container
+  attack_techniques:
+  - T1190
+  - T1059.004
+  - T1505.003
+  log_sources:
+  - webserver access log
+  - Spring application log
+  - Sysmon process creation
+  - EDR file write events
+hardening:
+- Upgrade to 5.3.18+ / 5.2.20+
+- Run on JDK 8 where applicable
+- Disable unused DataBinder
+- Deploy behind WAF with class.* virtual patch
+mitigation:
+- Block class-loader property access in global binder
+- Read-only webapp directory
+- Restrict outbound egress from app tier
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2022-22965
+- https://spring.io/security/cve-2022-22965
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

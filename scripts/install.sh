@@ -1,90 +1,106 @@
-#!/bin/bash
-# Deep Eye Installation Script for Linux/Mac
+#!/bin/sh
+# Deep Eye installer for Linux and macOS.
+#
+#   curl -fsSL https://github.com/zakirkun/deep-eye/releases/latest/download/install.sh | sh
+#
+# Env overrides:
+#   DEEP_EYE_VERSION   tag to install (default: latest), e.g. v1.5.0
+#   DEEP_EYE_PREFIX    install dir (default: $HOME/.local/bin, or /usr/local/bin if writable)
+#   DEEP_EYE_NO_VERIFY set to 1 to skip the SHA256 check (not recommended)
+#
+# Windows: use the .zip asset or an install.sh-capable shell (Git Bash / WSL).
+set -eu
 
-echo "===================================="
-echo "  Deep Eye Installation Script"
-echo "===================================="
-echo ""
+REPO="zakirkun/deep-eye"
+BIN="deep-eye"
 
-SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-ROOT_DIR="$(cd "$SCRIPT_DIR/.." && pwd)"
+say() { printf '%s\n' "$*"; }
+die() { say "error: $*" >&2; exit 1; }
 
-# Check Python installation
-echo "[*] Checking Python installation..."
-if command -v python3 &> /dev/null; then
-    PYTHON_VERSION=$(python3 --version)
-    echo "[+] Python found: $PYTHON_VERSION"
+need() { command -v "$1" >/dev/null 2>&1 || die "missing required command: $1"; }
+need curl
+need tar
+command -v sha256sum >/dev/null 2>&1 || command -v shasum >/dev/null 2>&1 \
+  || die "missing sha256sum or shasum"
+
+# --- platform detection -------------------------------------------------------
+os=$(uname -s)
+arch=$(uname -m)
+case "$os" in
+  Linux)  os_part="unknown-linux-gnu" ;;
+  Darwin) os_part="apple-darwin" ;;
+  *) die "unsupported OS: $os (use the .zip asset on Windows)" ;;
+esac
+case "$arch" in
+  x86_64|amd64)  arch_part="x86_64" ;;
+  arm64|aarch64) arch_part="aarch64" ;;
+  *) die "unsupported architecture: $arch" ;;
+esac
+target="${arch_part}-${os_part}"
+asset="${BIN}-${target}.tar.gz"
+
+# --- version ------------------------------------------------------------------
+version="${DEEP_EYE_VERSION:-latest}"
+if [ -n "${DEEP_EYE_BASE_URL:-}" ]; then
+  # Mirror/offline use: assets served from any base URL.
+  base="${DEEP_EYE_BASE_URL%/}"
+elif [ "$version" = "latest" ]; then
+  base="https://github.com/${REPO}/releases/latest/download"
 else
-    echo "[!] Python 3.8+ not found. Please install Python first."
-    exit 1
+  base="https://github.com/${REPO}/releases/download/${version}"
 fi
 
-# Create virtual environment
-echo ""
-echo "[*] Creating virtual environment (.deep-venv)..."
-if [ -d "$ROOT_DIR/.deep-venv" ]; then
-    echo "[*] Virtual environment already exists. Skipping..."
+# --- install dir --------------------------------------------------------------
+if [ -n "${DEEP_EYE_PREFIX:-}" ]; then
+  prefix="$DEEP_EYE_PREFIX"
+elif [ -w /usr/local/bin ]; then
+  prefix="/usr/local/bin"
 else
-    python3 -m venv "$ROOT_DIR/.deep-venv"
-    echo "[+] Virtual environment created"
+  prefix="$HOME/.local/bin"
+fi
+mkdir -p "$prefix"
+
+tmp=$(mktemp -d)
+trap 'rm -rf "$tmp"' EXIT INT TERM
+
+say "==> deep-eye ${version} for ${target}"
+say "    downloading ${asset}"
+curl -fsSL -o "$tmp/$asset" "${base}/${asset}" \
+  || die "download failed: ${base}/${asset} (is there a release asset for ${target}?)"
+
+if [ "${DEEP_EYE_NO_VERIFY:-0}" != "1" ]; then
+  if curl -fsSL -o "$tmp/SHA256SUMS" "${base}/SHA256SUMS" 2>/dev/null; then
+    expected=$(grep " ${asset}\$" "$tmp/SHA256SUMS" | awk '{print $1}')
+    [ -n "$expected" ] || die "no checksum entry for ${asset} in SHA256SUMS"
+    if command -v sha256sum >/dev/null 2>&1; then
+      actual=$(sha256sum "$tmp/$asset" | awk '{print $1}')
+    else
+      actual=$(shasum -a 256 "$tmp/$asset" | awk '{print $1}')
+    fi
+    [ "$expected" = "$actual" ] || die "checksum mismatch for ${asset}: expected ${expected}, got ${actual}"
+    say "    sha256 ok"
+  else
+    say "    warning: SHA256SUMS not published; skipping verification"
+  fi
 fi
 
-# Activate virtual environment
-echo "[*] Activating virtual environment..."
-source "$ROOT_DIR/.deep-venv/bin/activate"
+tar -xzf "$tmp/$asset" -C "$tmp"
+src="$tmp/${BIN}-${target}/${BIN}"
+[ -f "$src" ] || die "archive layout unexpected: missing ${BIN}-${target}/${BIN}"
+install -m 0755 "$src" "$prefix/$BIN" 2>/dev/null || {
+  cp "$src" "$prefix/$BIN"
+  chmod 0755 "$prefix/$BIN"
+}
 
-# Upgrade pip
-echo ""
-echo "[*] Upgrading pip..."
-pip install --upgrade pip
-
-# Install dependencies
-echo ""
-echo "[*] Installing dependencies..."
-pip install -r "$ROOT_DIR/requirements.txt"
-
-if [ $? -ne 0 ]; then
-    echo "[!] Failed to install dependencies"
-    exit 1
-fi
-
-echo "[+] Dependencies installed successfully"
-
-# Create necessary directories
-echo ""
-echo "[*] Creating necessary directories..."
-mkdir -p "$ROOT_DIR/logs" "$ROOT_DIR/data" "$ROOT_DIR/reports" "$ROOT_DIR/templates"
-
-echo "[+] Directories created"
-
-# Copy configuration template
-echo ""
-echo "[*] Setting up configuration..."
-if [ ! -f "$ROOT_DIR/config/config.yaml" ]; then
-    cp "$ROOT_DIR/config/config.example.yaml" "$ROOT_DIR/config/config.yaml"
-    echo "[+] Configuration file created: config/config.yaml"
-    echo "[!] IMPORTANT: Edit config/config.yaml and add your API keys!"
+say "==> installed $prefix/$BIN"
+case ":$PATH:" in
+  *":$prefix:"*) ;;
+  *) say "    note: $prefix is not on PATH; add it with:"
+     say "      export PATH=\"$prefix:\$PATH\"" ;;
+esac
+if command -v "$BIN" >/dev/null 2>&1; then
+  "$BIN" --version || true
 else
-    echo "[*] Configuration file already exists"
+  "$prefix/$BIN" --version || true
 fi
-
-# Make scripts executable
-chmod +x "$ROOT_DIR/deep_eye.py"
-chmod +x "$ROOT_DIR/examples"/*.py
-
-# Installation complete
-echo ""
-echo "===================================="
-echo "  Installation Complete!"
-echo "===================================="
-echo ""
-echo "Next steps:"
-echo "1. Edit config/config.yaml and add your AI provider API keys"
-echo "2. Activate virtual environment: source .deep-venv/bin/activate"
-echo "3. Run Deep Eye: python deep_eye.py -u https://example.com"
-echo ""
-echo "For help: python deep_eye.py --help"
-echo "Documentation: See README.md and docs/ folder"
-echo ""
-echo "WARNING: Only use on authorized targets!"
-echo ""
+say "==> next: deep-eye onboard"

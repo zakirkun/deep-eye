@@ -1,0 +1,65 @@
+id: ac-0120-update-channel-compromise
+name: Software update channel compromise
+category: supply-chain
+tech_stack:
+- product: Software update mechanism
+  vendor: Various
+  versions: "Unsigned or weakly signed updates"
+cve_ids: []
+prerequisites:
+- Updater fetches over HTTP or unsigned
+- Weak update signing
+- Broad deployment
+stages:
+- phase: recon
+  summary: Inspect update endpoints and signature verification.
+  observables:
+  - HTTP update URLs
+  - Signature checks absent
+- phase: initial-access
+  summary: Attacker serves modified update package.
+  observables:
+  - Update from unexpected host
+  - Package hash mismatch
+- phase: execution
+  summary: Signed or trusted updater installs payload.
+  observables:
+  - Updater spawning installer
+  - New service registered
+- phase: persistence
+  summary: Payload survives via service or driver.
+  observables:
+  - New auto-start service
+  - Signed loader present
+- phase: impact
+  summary: Fleet-wide compromise from trusted vendor.
+  observables:
+  - Mass beaconing
+  - Data exfiltration
+detection:
+  sigma_rules:
+  - Update Client Downloading from Non-Vendor Host
+  - Unsigned Update Package Installed
+  - New Service After Update
+  attack_techniques:
+  - T1195.002
+  - T1072
+  - T1553.002
+  log_sources:
+  - EDR
+  - proxy logs
+  - software inventory
+hardening:
+- Enforce HTTPS and signed updates
+- Pin update hosts
+- Staged rollout
+mitigation:
+- Binary transparency
+- Telemetry validation
+- Vendor security review
+references:
+- https://www.cisa.gov/sbom
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

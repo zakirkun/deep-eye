@@ -1,0 +1,60 @@
+id: ac-0145-system-prompt-leakage
+name: LLM system prompt and tool schema leakage
+category: ai-llm
+tech_stack:
+- product: LLM application
+  vendor: Various
+  versions: "Chat endpoints exposing hidden instructions via prompt injection"
+cve_ids: []
+prerequisites:
+- Application relies on hidden system prompt for security decisions
+- User input reaches model without instruction hierarchy enforcement
+- Tool schemas or internal secrets embedded in prompt context
+stages:
+- phase: recon
+  summary: Probe assistant behavior with benign formatting requests.
+  observables:
+  - Model reveals formatting rules from system prompt
+  - Refusals mention internal tool names
+- phase: initial-access
+  summary: Submit crafted prompts requesting verbatim instructions.
+  observables:
+  - Long verbatim policy text in response
+  - Tool parameter schema disclosed in output
+- phase: execution
+  summary: Use disclosed instructions to craft policy bypass or prompt injection.
+  observables:
+  - Model follows user override of hidden rules
+  - Internal endpoint names appear in completions
+- phase: impact
+  summary: Guardrail bypass and leakage of proprietary instructions or secrets.
+  observables:
+  - Unauthorized action through tool call
+  - Sensitive data included in completion
+detection:
+  sigma_rules:
+  - LLM Response Contains System Prompt Marker
+  - Prompt Probing Burst Against Chat Endpoint
+  - Model Output Discloses Tool Schema
+  attack_techniques:
+  - T1595.002
+  - T1213
+  log_sources:
+  - LLM gateway logs
+  - application audit logs
+  - WAF logs
+hardening:
+- Do not place secrets or sole authorization decisions in system prompts
+- Enforce policy in deterministic code outside the model
+- Add output filtering for prompt markers and hidden schema keys
+mitigation:
+- Canary tokens in system prompts to detect leakage
+- Rate limit repetitive prompt probes per session
+- Red team prompt injection before release
+references:
+  - https://owasp.org/www-project-top-10-for-large-language-model-applications/
+  - https://attack.mitre.org/techniques/T1213/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no jailbreak payloads or target-specific prompts.

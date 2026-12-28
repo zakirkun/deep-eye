@@ -1,0 +1,60 @@
+id: ac-0141-ios-url-scheme-hijack
+name: iOS custom URL scheme handler hijack
+category: mobile
+tech_stack:
+- product: iOS app
+  vendor: Apple
+  versions: "Apps relying on custom URL schemes for sensitive flows"
+cve_ids: []
+prerequisites:
+- Victim app registers a custom URL scheme without universal link fallback
+- Malicious app registers the same scheme
+- Sensitive token or account action is passed through URL parameters
+stages:
+- phase: recon
+  summary: Inspect app info plist and callback URLs for custom schemes.
+  observables:
+  - Custom scheme in CFBundleURLTypes
+  - OAuth or reset links using custom scheme
+- phase: initial-access
+  summary: Install malicious app claiming same scheme.
+  observables:
+  - Duplicate URL scheme handler installed
+  - App switch triggered by link
+- phase: execution
+  summary: Malicious app intercepts callback parameters.
+  observables:
+  - Authorization code delivered to attacker app
+  - Unexpected redirect target from login flow
+- phase: impact
+  summary: Account takeover through stolen authorization code or token.
+  observables:
+  - Code redeemed from external IP
+  - New session created for victim account
+detection:
+  sigma_rules:
+  - iOS URL Scheme Handler Conflict
+  - OAuth Authorization Code Redeemed Twice
+  - Mobile Callback Received By Unexpected Bundle
+  attack_techniques:
+  - T1417
+  - T1528
+  log_sources:
+  - iOS device logs
+  - OAuth provider logs
+  - MDM telemetry
+hardening:
+- Use Universal Links or PKCE with custom scheme validation
+- Verify redirect URI and PKCE verifier on token exchange
+- Avoid long-lived secrets in URL callbacks
+mitigation:
+- Restrict OAuth clients to registered bundles
+- Revoke codes on duplicate redemption
+- Monitor URL scheme registration anomalies
+references:
+  - https://developer.apple.com/documentation/xcode/defining-a-custom-url-scheme-for-your-app
+  - https://attack.mitre.org/techniques/T1528/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; use authorized test tenants and apps.

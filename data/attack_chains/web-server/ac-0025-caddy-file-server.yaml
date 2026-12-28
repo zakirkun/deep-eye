@@ -1,0 +1,57 @@
+id: ac-0025-caddy-file-server
+name: Caddy file_server misconfiguration disclosure
+category: web-server
+tech_stack:
+- product: Caddy
+  vendor: Caddy
+  versions: "2.x with file_server browse"
+cve_ids: []
+prerequisites:
+- file_server directive exposing project root
+- Directory browsing enabled
+stages:
+- phase: recon
+  summary: Enumerate exposed directories and file types.
+  observables:
+  - Directory index HTML
+  - 200 on /.env
+- phase: initial-access
+  summary: Direct download of config, vault or backup files.
+  observables:
+  - GET /.env, /config.json
+  - Source maps accessible
+- phase: execution
+  summary: Retrieve files outside configured root via the file server handler.
+  observables:
+  - Path with .. returning 200
+  - Download of non-public file
+- phase: impact
+  summary: Secret disclosure enabling downstream access.
+  observables:
+  - API keys in responses
+  - Credential reuse
+detection:
+  sigma_rules:
+  - Web Directory Listing Detected
+  - Sensitive Dotfile Request
+  attack_techniques:
+  - T1083
+  - T1595.002
+  log_sources:
+  - Caddy access log
+  - WAF logs
+  - secret scanning alerts
+hardening:
+- Serve only build output dir
+- Disable browse
+- Deny dotfiles in matcher
+mitigation:
+- Reverse proxy auth
+- Secret rotation
+- Automated exposure scanning
+references:
+- https://caddyserver.com/docs/caddyfile/directives/file_server
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,64 @@
+id: ac-0101-adcs-esc1
+name: ADCS ESC1 certificate template impersonation
+category: crypto-identity
+tech_stack:
+- product: Active Directory Certificate Services
+  vendor: Microsoft
+  versions: "Templates with enrollee-supplied subject"
+cve_ids: []
+prerequisites:
+- Template allows SAN specification
+- Enrollment rights for low-priv users
+- No manager approval
+stages:
+- phase: recon
+  summary: Enumerate CA and templates via LDAP and web enrollment.
+  observables:
+  - /certsrv/ 200
+  - Template msPKI flags
+- phase: initial-access
+  summary: Request certificate with admin SAN.
+  observables:
+  - Certificate issued with mismatched SAN
+  - Request ID logs
+- phase: execution
+  summary: Authenticate with certificate as admin.
+  observables:
+  - PKINIT logon 4768
+  - Administrative access
+- phase: privilege-escalation
+  summary: Domain Admin via certificate auth.
+  observables:
+  - DA group access
+  - DCSync rights
+- phase: impact
+  summary: Domain-wide compromise and persistence.
+  observables:
+  - Golden certificate
+  - KRBTGT extraction
+detection:
+  sigma_rules:
+  - ADCS Certificate Requested with Alternate Subject
+  - PKINIT Logon with Mismatched Account
+  - Certificate Template Modified
+  attack_techniques:
+  - T1649
+  - T1550.003
+  log_sources:
+  - CA audit log
+  - Windows Security log
+  - AD LDAP audit
+hardening:
+- Remove EnrolleeSuppliesSubject
+- Require manager approval
+- Patch CA for ESC vulnerabilities
+mitigation:
+- Restrict enrollment rights
+- Monitor certificate issuance
+- Strong certificate mapping
+references:
+- https://learn.microsoft.com/en-us/defender-for-identity/security-assessment-unsecure-adcs-configuration
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

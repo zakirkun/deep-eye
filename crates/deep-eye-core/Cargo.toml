@@ -1,0 +1,19 @@
+[package]
+name = "deep-eye-core"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+[dependencies]
+serde.workspace = true
+saphyr-parser.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+url.workspace = true
+regex.workspace = true
+rusqlite.workspace = true
+inventory.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

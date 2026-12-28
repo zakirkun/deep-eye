@@ -1,0 +1,59 @@
+id: ac-0119-pypi-setup-hook
+name: PyPI sdist setup.py execution at install
+category: supply-chain
+tech_stack:
+- product: pip
+  vendor: Python Software Foundation
+  versions: "Source distributions with setup.py"
+cve_ids: []
+prerequisites:
+- pip install from sdist
+- No hash checking
+- Build isolation disabled
+stages:
+- phase: recon
+  summary: Identify sdist-only dependencies.
+  observables:
+  - No wheel available
+  - setup.py in package
+- phase: initial-access
+  summary: Compromised release includes malicious setup.py.
+  observables:
+  - New maintainer or release
+  - Diff shows build hook change
+- phase: execution
+  summary: setup.py runs at install with network access.
+  observables:
+  - Outbound connection during build
+  - Credential file reads
+- phase: impact
+  summary: CI and developer secrets stolen.
+  observables:
+  - Token use
+  - Publish of follow-up versions
+detection:
+  sigma_rules:
+  - Python Build Hook Network Activity
+  - Package Release by New Maintainer
+  - pip Install with No Hash Verification
+  attack_techniques:
+  - T1195.002
+  - T1546
+  log_sources:
+  - CI logs
+  - PyPI audit
+  - EDR
+hardening:
+- Require hashes in requirements
+- Use wheels from trusted index
+- Pinned versions
+mitigation:
+- Provenance (Trusted Publishing)
+- Two-factor for maintainers
+- Dependency review
+references:
+- https://pip.pypa.io/en/stable/topics/secure-installs/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

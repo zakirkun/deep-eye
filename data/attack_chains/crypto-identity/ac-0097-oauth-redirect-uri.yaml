@@ -1,0 +1,58 @@
+id: ac-0097-oauth-redirect-uri
+name: OAuth redirect_uri manipulation to token theft
+category: crypto-identity
+tech_stack:
+- product: OAuth 2.0 authorization server
+  vendor: Various
+  versions: "Loose redirect URI matching"
+cve_ids: []
+prerequisites:
+- Partial or wildcard redirect matching
+- Implicit or code flow without PKCE
+stages:
+- phase: recon
+  summary: Enumerate registered clients and redirect patterns.
+  observables:
+  - /authorize error messages
+  - Client IDs in JS
+- phase: initial-access
+  summary: Redirect to attacker-controlled subdomain or path.
+  observables:
+  - Authorization code delivered to attacker URI
+  - Referer leakage
+- phase: execution
+  summary: Code exchanged for tokens.
+  observables:
+  - Token endpoint calls from new IP
+  - Refresh token issuance
+- phase: impact
+  summary: Account takeover and API data access.
+  observables:
+  - Mail/file scopes used
+  - New OAuth grant
+detection:
+  sigma_rules:
+  - OAuth Redirect URI Mismatch Attempt
+  - Authorization Code Redeemed from New IP
+  - New Refresh Token Issued
+  attack_techniques:
+  - T1528
+  - T1550.001
+  log_sources:
+  - IdP logs
+  - API gateway log
+  - WAF logs
+hardening:
+- Exact redirect matching
+- Require PKCE
+- Bind state and nonce
+mitigation:
+- Short-lived access tokens
+- Consent review
+- Anomaly detection
+references:
+- https://datatracker.ietf.org/doc/html/rfc9700
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

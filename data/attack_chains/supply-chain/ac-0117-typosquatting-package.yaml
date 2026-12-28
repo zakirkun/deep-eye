@@ -1,0 +1,58 @@
+id: ac-0117-typosquatting-package
+name: Typosquatted package installation
+category: supply-chain
+tech_stack:
+- product: PyPI
+  vendor: Python Software Foundation
+  versions: "Lookalike package names"
+cve_ids: []
+prerequisites:
+- Developers install by name without verification
+- No package allowlist
+stages:
+- phase: recon
+  summary: Enumerate popular library names and common typos.
+  observables:
+  - Similar names in index
+  - Low download counts
+- phase: initial-access
+  summary: Developer installs lookalike package.
+  observables:
+  - pip install of new package
+  - setup.py execution
+- phase: execution
+  summary: Install hook runs and beacons out.
+  observables:
+  - Outbound DNS on install
+  - Env var reads
+- phase: impact
+  summary: Developer workstation and CI secret theft.
+  observables:
+  - Token use from new IP
+  - Repository access
+detection:
+  sigma_rules:
+  - Newly Published Lookalike Package Installed
+  - setup.py Network Call During Install
+  - Secret Access from Developer Host
+  attack_techniques:
+  - T1195.002
+  - T1552.001
+  log_sources:
+  - package manager logs
+  - CI logs
+  - EDR
+hardening:
+- Use allowlisted mirrors
+- Verify package provenance
+- Lockfile review
+mitigation:
+- SBOM scanning
+- Developer endpoint monitoring
+- Secret rotation
+references:
+- https://pypi.org/help/#packages
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

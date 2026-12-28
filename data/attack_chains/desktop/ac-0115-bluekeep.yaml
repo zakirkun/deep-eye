@@ -1,0 +1,68 @@
+id: ac-0115-bluekeep
+name: BlueKeep RDP pre-auth RCE
+category: desktop
+tech_stack:
+- product: Remote Desktop Services
+  vendor: Microsoft
+  versions: "Windows 7, 2008 R2, 2008, 2003, XP; 8/2012 pre-patch"
+cve_ids:
+- CVE-2019-0708
+- CVE-2019-1181
+prerequisites:
+- RDP 3389 exposed
+- Unpatched legacy Windows
+- NLA not enforced
+stages:
+- phase: recon
+  summary: Scan for RDP with version banner.
+  observables:
+  - 3389 open
+  - RDP negotiation responses
+- phase: initial-access
+  summary: Malformed pre-auth RDP packets trigger memory corruption.
+  observables:
+  - Repeated RDP disconnects
+  - rdpwd crash
+- phase: execution
+  summary: Kernel-level code execution.
+  observables:
+  - New SYSTEM process
+  - Unexpected reboot
+- phase: persistence
+  summary: Service or driver installed.
+  observables:
+  - New service registration
+  - Driver loaded
+- phase: impact
+  summary: Host takeover and lateral spread.
+  observables:
+  - SMB scanning
+  - Credential dumping
+detection:
+  sigma_rules:
+  - RDP Pre-Auth Exploit Pattern
+  - Multiple RDP Negotiation Failures
+  - Kernel Process Anomaly on RDP Host
+  attack_techniques:
+  - T1210
+  - T1021.001
+  log_sources:
+  - Windows Security log
+  - Sysmon
+  - firewall logs
+hardening:
+- Patch or disable RDP
+- Require NLA
+- Network isolation for legacy systems
+mitigation:
+- VPN/zero-trust access only
+- Account lockout
+- Egress restriction
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2019-0708
+- https://nvd.nist.gov/vuln/detail/CVE-2019-1181
+- https://www.cisa.gov/known-exploited-vulnerabilities-catalog
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

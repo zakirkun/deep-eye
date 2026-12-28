@@ -1,0 +1,65 @@
+id: ac-0111-lnk-shortcut-execution
+name: LNK shortcut abuse for payload execution
+category: desktop
+tech_stack:
+- product: Windows Shell
+  vendor: Microsoft
+  versions: "Windows 10/11"
+cve_ids: []
+prerequisites:
+- Archive delivery bypassing MOTW prompts
+- User executes shortcut
+- No parent-child process restrictions
+stages:
+- phase: recon
+  summary: Identify user workflow and archive handling.
+  observables:
+  - Email with ZIP/ISO attachment
+  - Shortcut target paths
+- phase: initial-access
+  summary: User double-clicks LNK inside mounted image.
+  observables:
+  - explorer.exe spawning cmd/powershell
+  - LNK from mounted ISO
+- phase: execution
+  summary: Command line runs payload from mounted volume.
+  observables:
+  - Process from mounted drive letter
+  - Encoded command lines
+- phase: persistence
+  summary: Startup folder shortcut added.
+  observables:
+  - New .lnk in Startup
+  - Run key
+- phase: impact
+  summary: Loader installs C2 implant.
+  observables:
+  - Beaconing traffic
+  - Persistence services
+detection:
+  sigma_rules:
+  - LNK File Executing Shell Command
+  - Process Executed from Mounted Image
+  - Startup Folder Shortcut Added
+  attack_techniques:
+  - T1204.002
+  - T1547.001
+  - T1059.003
+  log_sources:
+  - Sysmon
+  - Windows Security log
+  - EDR
+hardening:
+- Block execution from mounted images
+- Disable autorun
+- User awareness
+mitigation:
+- Email attachment sandboxing
+- AppLocker
+- MOTW enforcement
+references:
+- https://learn.microsoft.com/en-us/windows/security/application-security/application-control/app-control-for-business/appcontrol
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,0 +1,27 @@
+{
+  "resultsPerPage": 2,
+  "startIndex": 0,
+  "totalResults": 3,
+  "format": "NVD_CVE",
+  "version": "2.0",
+  "vulnerabilities": [
+    {
+      "cve": {
+        "id": "CVE-2026-0010",
+        "published": "2026-12-19T00:00:00.000",
+        "lastModified": "2026-12-20T10:00:00.000",
+        "vulnStatus": "Analyzed",
+        "descriptions": [{"lang": "en", "value": "Paged fixture record one."}]
+      }
+    },
+    {
+      "cve": {
+        "id": "CVE-2026-0011",
+        "published": "2026-12-19T00:00:00.000",
+        "lastModified": "2026-12-20T10:30:00.000",
+        "vulnStatus": "Analyzed",
+        "descriptions": [{"lang": "en", "value": "Paged fixture record two."}]
+      }
+    }
+  ]
+}

@@ -1,0 +1,64 @@
+id: ac-0113-browser-extension-abuse
+name: Malicious browser extension data theft
+category: desktop
+tech_stack:
+- product: Chromium-based browsers
+  vendor: Google
+  versions: "Enterprise policy without extension allowlist"
+cve_ids: []
+prerequisites:
+- Extensions can be sideloaded
+- No enterprise allowlist
+- Broad host permissions
+stages:
+- phase: recon
+  summary: Identify browser management and extension policy state.
+  observables:
+  - chrome://policy availability
+  - Extension inventory
+- phase: initial-access
+  summary: User installs extension or developer-mode load.
+  observables:
+  - New extension directory
+  - Permissions prompt accepted
+- phase: execution
+  summary: Extension reads cookies and page content.
+  observables:
+  - Cookie DB access
+  - API calls to extension backend
+- phase: persistence
+  summary: Extension auto-updates or stays loaded.
+  observables:
+  - Extension update URL
+  - Startup restoration
+- phase: impact
+  summary: Session hijack and SaaS data theft.
+  observables:
+  - Session token replay
+  - Mailbox access
+detection:
+  sigma_rules:
+  - Browser Extension with Broad Host Permissions
+  - Cookie Store Access by Extension
+  - Extension Installed Outside Allowlist
+  attack_techniques:
+  - T1176
+  - T1539
+  log_sources:
+  - EDR
+  - carbon black/browser telemetry
+  - proxy logs
+hardening:
+- Enforce extension allowlist via policy
+- Block developer mode
+- Monitor permission grants
+mitigation:
+- Enterprise browser management
+- Session binding
+- Token revocation
+references:
+- https://chromeenterprise.google/policies/
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

@@ -1,106 +1,78 @@
-# Deep Eye Installation Script for Windows
-# Run this script in PowerShell as Administrator
+#!/usr/bin/env pwsh
+# Deep Eye installer for Windows.
+#
+#   iwr -useb https://github.com/zakirkun/deep-eye/releases/latest/download/install.ps1 | iex
+#
+# Env overrides:
+#   DEEP_EYE_VERSION   tag to install (default: latest), e.g. v1.5.0
+#   DEEP_EYE_PREFIX    install dir (default: %LOCALAPPDATA%\Programs\deep-eye)
+#   DEEP_EYE_NO_VERIFY set to 1 to skip the SHA256 check
+[CmdletBinding()]
+param()
 
-Write-Host "====================================" -ForegroundColor Cyan
-Write-Host "  Deep Eye Installation Script" -ForegroundColor Cyan
-Write-Host "====================================" -ForegroundColor Cyan
-Write-Host ""
+$ErrorActionPreference = 'Stop'
+$repo = 'zakirkun/deep-eye'
+$bin  = 'deep-eye'
 
-# Check Python installation
-Write-Host "[*] Checking Python installation..." -ForegroundColor Yellow
+function Say($m) { Write-Host $m }
+function Fail($m) { Write-Error "error: $m"; exit 1 }
+
+# Pick the asset matching the current architecture.
+$archPart = if ([System.Runtime.InteropServices.RuntimeInformation]::OSArchitecture -eq 'Arm64') { 'aarch64' } else { 'x86_64' }
+$target = "$archPart-pc-windows-msvc"
+$asset  = "$bin-$target.zip"
+
+$version = if ($env:DEEP_EYE_VERSION) { $env:DEEP_EYE_VERSION } else { 'latest' }
+if ($version -eq 'latest') {
+    $base = "https://github.com/$repo/releases/latest/download"
+} else {
+    $base = "https://github.com/$repo/releases/download/$version"
+}
+
+$prefix = if ($env:DEEP_EYE_PREFIX) { $env:DEEP_EYE_PREFIX }
+          else { Join-Path $env:LOCALAPPDATA 'Programs\deep-eye' }
+New-Item -ItemType Directory -Force -Path $prefix | Out-Null
+
+$tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("deep-eye-" + [guid]::NewGuid())
+New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+
 try {
-    $pythonVersion = python --version 2>&1
-    Write-Host "[+] Python found: $pythonVersion" -ForegroundColor Green
-} catch {
-    Write-Host "[!] Python not found. Please install Python 3.8+ from https://www.python.org/" -ForegroundColor Red
-    exit 1
-}
+    Say "==> deep-eye $version for $target"
+    Say "    downloading $asset"
+    $zip = Join-Path $tmp $asset
+    Invoke-WebRequest -Uri "$base/$asset" -OutFile $zip -UseBasicParsing `
+        -ErrorAction Stop
 
-# Check Python version
-$versionMatch = [regex]::Match($pythonVersion, "Python (\d+)\.(\d+)")
-if ($versionMatch.Success) {
-    $majorVersion = [int]$versionMatch.Groups[1].Value
-    $minorVersion = [int]$versionMatch.Groups[2].Value
-    
-    if ($majorVersion -lt 3 -or ($majorVersion -eq 3 -and $minorVersion -lt 8)) {
-        Write-Host "[!] Python 3.8 or higher is required. Current version: $pythonVersion" -ForegroundColor Red
-        exit 1
+    if ($env:DEEP_EYE_NO_VERIFY -ne '1') {
+        try {
+            $sumsPath = Join-Path $tmp 'SHA256SUMS'
+            Invoke-WebRequest -Uri "$base/SHA256SUMS" -OutFile $sumsPath -UseBasicParsing -ErrorAction Stop
+            $line = Select-String -Path $sumsPath -Pattern " $([regex]::Escape($asset))$" | Select-Object -First 1
+            if (-not $line) { Fail "no checksum entry for $asset in SHA256SUMS" }
+            $expected = ($line.Line -split '\s+')[0].ToLower()
+            $actual = (Get-FileHash $zip -Algorithm SHA256).Hash.ToLower()
+            if ($expected -ne $actual) { Fail "checksum mismatch for $asset`: expected $expected, got $actual" }
+            Say '    sha256 ok'
+        } catch [System.Net.WebException], [System.IO.FileNotFoundException] {
+            Say '    warning: SHA256SUMS not published; skipping verification'
+        }
     }
-}
 
-# Create virtual environment (optional but recommended)
-Write-Host ""
-Write-Host "[*] Creating virtual environment (.deep-venv)..." -ForegroundColor Yellow
-if (Test-Path "..\.deep-venv") {
-    Write-Host "[*] Virtual environment already exists. Skipping..." -ForegroundColor Yellow
-} else {
-    Set-Location ..
-    python -m venv .deep-venv
-    Set-Location scripts
-    Write-Host "[+] Virtual environment created" -ForegroundColor Green
-}
+    Expand-Archive -Path $zip -DestinationPath $tmp -Force
+    $src = Join-Path $tmp "$bin-$target\$bin.exe"
+    if (-not (Test-Path $src)) { Fail "archive layout unexpected: missing $bin-$target\$bin.exe" }
+    $dst = Join-Path $prefix "$bin.exe"
+    Copy-Item -Path $src -Destination $dst -Force
 
-# Activate virtual environment
-Write-Host "[*] Activating virtual environment..." -ForegroundColor Yellow
-& ..\.deep-venv\Scripts\Activate.ps1
-
-# Upgrade pip
-Write-Host ""
-Write-Host "[*] Upgrading pip..." -ForegroundColor Yellow
-python -m pip install --upgrade pip
-
-# Install dependencies
-Write-Host ""
-Write-Host "[*] Installing dependencies..." -ForegroundColor Yellow
-pip install -r ..\requirements.txt
-
-if ($LASTEXITCODE -ne 0) {
-    Write-Host "[!] Failed to install dependencies" -ForegroundColor Red
-    exit 1
-}
-
-Write-Host "[+] Dependencies installed successfully" -ForegroundColor Green
-
-# Create necessary directories
-Write-Host ""
-Write-Host "[*] Creating necessary directories..." -ForegroundColor Yellow
-
-$directories = @("..\logs", "..\data", "..\reports", "..\templates")
-
-foreach ($dir in $directories) {
-    if (!(Test-Path $dir)) {
-        New-Item -ItemType Directory -Path $dir | Out-Null
-        Write-Host "[+] Created directory: $dir" -ForegroundColor Green
-    } else {
-        Write-Host "[*] Directory already exists: $dir" -ForegroundColor Yellow
+    Say "==> installed $dst"
+    $userPath = [Environment]::GetEnvironmentVariable('Path', 'User')
+    if (($userPath -split ';') -notcontains $prefix) {
+        [Environment]::SetEnvironmentVariable('Path', "$userPath;$prefix", 'User')
+        Say "    added $prefix to your user PATH (restart your shell)"
     }
+    try { & $dst --version } catch { Say '    (run deep-eye --version once your shell restarts)' }
+    Say '==> next: deep-eye onboard'
 }
-
-# Copy configuration template
-Write-Host ""
-Write-Host "[*] Setting up configuration..." -ForegroundColor Yellow
-
-if (!(Test-Path "..\config\config.yaml")) {
-    Copy-Item "..\config\config.example.yaml" "..\config\config.yaml"
-    Write-Host "[+] Configuration file created: config\config.yaml" -ForegroundColor Green
-    Write-Host "[!] IMPORTANT: Edit config\config.yaml and add your API keys!" -ForegroundColor Yellow
-} else {
-    Write-Host "[*] Configuration file already exists" -ForegroundColor Yellow
+finally {
+    Remove-Item -Recurse -Force $tmp -ErrorAction SilentlyContinue
 }
-
-# Installation complete
-Write-Host ""
-Write-Host "====================================" -ForegroundColor Cyan
-Write-Host "  Installation Complete!" -ForegroundColor Green
-Write-Host "====================================" -ForegroundColor Cyan
-Write-Host ""
-Write-Host "Next steps:" -ForegroundColor Yellow
-Write-Host "1. Edit config\config.yaml and add your AI provider API keys" -ForegroundColor White
-Write-Host "2. Activate virtual environment: .\.deep-venv\Scripts\Activate.ps1" -ForegroundColor White
-Write-Host "3. Run Deep Eye: python deep_eye.py -u https://example.com" -ForegroundColor White
-Write-Host ""
-Write-Host "For help: python deep_eye.py --help" -ForegroundColor White
-Write-Host "Documentation: See README.md and docs/ folder" -ForegroundColor White
-Write-Host ""
-Write-Host "WARNING: Only use on authorized targets!" -ForegroundColor Red
-Write-Host ""

@@ -1,0 +1,67 @@
+id: ac-0054-globalprotect-command-injection
+name: Palo Alto GlobalProtect pre-auth command injection
+category: vpn-edge
+tech_stack:
+- product: PAN-OS GlobalProtect
+  vendor: Palo Alto Networks
+  versions: "10.2.0-10.2.9, 11.0.0-11.0.4, 11.1.0-11.1.2"
+cve_ids:
+- CVE-2024-3400
+prerequisites:
+- GlobalProtect gateway or portal configured
+- Telemetry feature enabled
+- Public exposure
+stages:
+- phase: recon
+  summary: Identify GlobalProtect portals via /global-protect/login.esp.
+  observables:
+  - Portal login page
+  - PAN-OS version hints
+- phase: initial-access
+  summary: Crafted request writes file through telemetry path.
+  observables:
+  - Requests to /ssl-vpn/hipreport
+  - Anomalous file creation in /var/appweb
+- phase: execution
+  summary: Scheduled task executes planted command file.
+  observables:
+  - Root cron execution
+  - New process from panosd
+- phase: persistence
+  summary: Scheduled job and command file remain post-reboot.
+  observables:
+  - cron entry
+  - Persistent artefact in appweb dirs
+- phase: impact
+  summary: Firewall-level compromise and traffic manipulation.
+  observables:
+  - Config commit by unknown admin
+  - Security policy changes
+detection:
+  sigma_rules:
+  - PAN-OS GlobalProtect Exploit Attempt
+  - Unexpected File in appweb Directory
+  - Root Cron Job Created on Firewall
+  attack_techniques:
+  - T1190
+  - T1053.003
+  - T1562.004
+  log_sources:
+  - PAN-OS system log
+  - GlobalProtect logs
+  - Syslog to SIEM
+hardening:
+- Patch to 10.2.9-h1/11.0.4-h1/11.1.2-h3
+- Disable telemetry where unneeded
+- Threat prevention signatures
+mitigation:
+- Restrict management to internal
+- Config change alerts
+- Integrity monitoring
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2024-3400
+- https://security.paloaltonetworks.com/CVE-2024-3400
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

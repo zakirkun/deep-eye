@@ -1,0 +1,65 @@
+id: ac-0006-confluence-ognl-rce
+name: Confluence OGNL injection unauthenticated RCE
+category: web-framework
+tech_stack:
+- product: Confluence Server
+  vendor: Atlassian
+  versions: "7.4.0-7.4.16, 7.13.0-7.13.6, 7.14.0-7.14.2, 7.15.0-7.15.1, 7.16.0-7.16.2, 7.17.0-7.17.3,\
+    \ 7.18.0"
+cve_ids:
+- CVE-2022-26134
+prerequisites:
+- Confluence Server/Data Center with public web interface
+stages:
+- phase: recon
+  summary: Fingerprint Confluence version from login page and /rest/api.
+  observables:
+  - /login.action 200
+  - X-Confluence-Request-Time header
+- phase: initial-access
+  summary: OGNL expression in the URI path is evaluated before authentication.
+  observables:
+  - Encoded OGNL in request URI
+  - HTTP 302 then 500 anomalies
+- phase: execution
+  summary: Command execution as confluence user.
+  observables:
+  - Child process of java
+  - wget of staged file
+- phase: persistence
+  summary: Admin user or plugin installed for persistence.
+  observables:
+  - New site admin
+  - Plugin JAR added to install dir
+- phase: impact
+  summary: Wiki and attached secrets exposed; SSO trust abuse.
+  observables:
+  - Bulk page export
+  - Crowd/AD credential access
+detection:
+  sigma_rules:
+  - Confluence URI OGNL Injection
+  - New Confluence Administrator Account
+  - Unexpected Plugin Installation
+  attack_techniques:
+  - T1190
+  - T1059.004
+  - T1136.001
+  log_sources:
+  - Atlassian access log
+  - Confluence audit log
+  - Sysmon process creation
+hardening:
+- Upgrade to fixed 7.4.17/7.13.7/7.14.3/7.15.2/7.16.3/7.17.4/7.18.1
+- Restrict public exposure
+mitigation:
+- WAF virtual patch on URI path
+- Reverse proxy authentication
+- EDR on confluence java process
+references:
+- https://nvd.nist.gov/vuln/detail/CVE-2022-26134
+- https://confluence.atlassian.com/doc/confluence-security-advisory-2022-06-02-1130377146.html
+safety:
+  authorization: required
+  weaponized: false
+  notes: Behavior-level mapping only; no payloads, exploit code or target data.

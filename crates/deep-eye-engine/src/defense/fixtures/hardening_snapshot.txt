@@ -1,0 +1,14 @@
+PermitRootLogin no
+PasswordAuthentication no
+PermitEmptyPasswords no
+X11Forwarding no
+MaxAuthTries 3
+Protocol 2
+kernel.randomize_va_space 2
+net.ipv4.tcp_syncookies 1
+net.ipv4.ip_forward 0
+server_tokens off
+autoindex off
+ssl_protocols TLSv1.2 TLSv1.3
+privileged false
+user 1000:1000
