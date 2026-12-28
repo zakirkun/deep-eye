@@ -10,7 +10,7 @@ use deep_eye_agent::{AgentEvent, AgentReport};
 use deep_eye_core::config::ORVEX_API_KEY_ENV;
 use deep_eye_core::redact::SecretRedactor;
 use deep_eye_engine::ScanResults;
-use deep_eye_tools::container::{docker_bin, docker_status, DockerStatus, DEFAULT_CONTAINERS};
+use deep_eye_tools::container::DockerStatus;
 use ratatui::{
     layout::{Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
@@ -28,15 +28,6 @@ use unicode_segmentation::UnicodeSegmentation;
 
 const ACCENT: Color = Color::Cyan;
 const CODENAME: Color = Color::Magenta;
-
-/// FIGlet-style block banner for `DEEP-EYE`.
-const FIGLET: [&str; 5] = [
-    r" ____  _____ _____ ____      _____ __   __ _____ ",
-    r"|  _ \| ____| ____|  _ \    | ____|\ \ / /| ____|",
-    r"| | | |  _| |  _| | |_) |   |  _|   \ V / |  _|  ",
-    r"| |_| | |___| |___|  __/    | |___   | |  | |___ ",
-    r"|____/|_____|_____|_|       |____/   |_|  |_____|",
-];
 
 const COMMANDS: &[(&str, &str)] = &[
     ("/help", "Commands and keybindings"),
@@ -213,6 +204,7 @@ enum UiMsg {
         result: Result<ScanResults, String>,
     },
     Docker(DockerStatus),
+    DockerLog(String),
     Notice(String),
 }
 
@@ -584,7 +576,10 @@ impl App {
             UiMsg::Docker(status) => {
                 self.docker = Some(status);
                 self.docker_checking = false;
+                let summary = self.docker_summary();
+                self.push_line(format!("docker: {summary}"));
             }
+            UiMsg::DockerLog(line) => self.push_line(line),
             UiMsg::Notice(text) => {
                 let text = self.redactor.redact(&text);
                 self.push_line(format!("warning: {text}"));
@@ -658,12 +653,13 @@ impl App {
 
     fn refresh_docker(&mut self, rt: &tokio::runtime::Runtime, tx: &UnboundedSender<UiMsg>) {
         self.docker_checking = true;
-        let bin = docker_bin();
         let image = self.cfg.tools.container.image.clone();
-        let names: Vec<String> = DEFAULT_CONTAINERS.iter().map(|s| s.to_string()).collect();
         let tx = tx.clone();
         rt.spawn_blocking(move || {
-            let status = docker_status(&bin, &image, &names);
+            let tx_log = tx.clone();
+            let status = crate::ensure_docker_tools(&image, |line| {
+                let _ = tx_log.send(UiMsg::DockerLog(line.to_string()));
+            });
             let _ = tx.send(UiMsg::Docker(status));
         });
     }
@@ -1221,30 +1217,15 @@ fn draw(f: &mut Frame, app: &mut App) {
     }
 
     let show_sidebar = area.width >= 100 && area.height >= 22;
-    let show_figlet = area.width >= 58
-        && if show_sidebar {
-            area.height >= 27
-        } else {
-            area.height >= 24
-        };
-    let header_h = if show_figlet {
-        if show_sidebar {
-            6
-        } else {
-            7
-        }
-    } else {
-        2
-    };
     let [header, body, input, footer] = Layout::vertical([
-        Constraint::Length(header_h),
+        Constraint::Length(2),
         Constraint::Min(4),
         Constraint::Length(3),
         Constraint::Length(1),
     ])
     .areas(area);
 
-    draw_header(f, app, header, show_figlet);
+    draw_header(f, app, header);
 
     if show_sidebar {
         let [main, side] =
@@ -1272,66 +1253,39 @@ fn draw(f: &mut Frame, app: &mut App) {
     }
 }
 
-fn draw_header(f: &mut Frame, app: &App, area: Rect, show_figlet: bool) {
-    if show_figlet {
-        for (i, line) in FIGLET.iter().enumerate() {
-            let y = area.y + i as u16;
-            if y < area.y + area.height {
-                f.render_widget(
-                    Paragraph::new(*line)
-                        .style(Style::default().fg(ACCENT).add_modifier(Modifier::BOLD)),
-                    Rect::new(area.x + 1, y, area.width.saturating_sub(1), 1),
-                );
-            }
-        }
-        let info_y = area.y + FIGLET.len() as u16;
-        if info_y < area.y + area.height {
-            let info = header_info_line(app);
-            f.render_widget(
-                Paragraph::new(info),
-                Rect::new(area.x + 1, info_y, area.width.saturating_sub(1), 1),
-            );
-        }
-        if area.height >= 7 {
-            f.render_widget(
-                Paragraph::new(status_strip_line(app)),
-                Rect::new(area.x + 1, area.y + 6, area.width.saturating_sub(1), 1),
-            );
-        }
-    } else {
-        let line1 = Line::from(vec![
-            Span::styled(
-                " DEEP-EYE ",
-                Style::default()
-                    .bg(ACCENT)
-                    .fg(Color::Black)
-                    .add_modifier(Modifier::BOLD),
+fn draw_header(f: &mut Frame, app: &App, area: Rect) {
+    let line1 = Line::from(vec![
+        Span::styled(
+            " DEEP-EYE ",
+            Style::default()
+                .bg(ACCENT)
+                .fg(Color::Black)
+                .add_modifier(Modifier::BOLD),
+        ),
+        Span::raw(" "),
+        Span::styled(
+            "KAGURA",
+            Style::default().fg(CODENAME).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(
+            format!(
+                "  │  {}  │  KEY {}  │  {} {}",
+                app.model,
+                if app.key_set { "SET" } else { "MISSING" },
+                app.spinner(),
+                app.activity()
             ),
-            Span::raw(" "),
-            Span::styled(
-                "KAGURA",
-                Style::default().fg(CODENAME).add_modifier(Modifier::BOLD),
-            ),
-            Span::styled(
-                format!(
-                    "  │  {}  │  KEY {}  │  {} {}",
-                    app.model,
-                    if app.key_set { "SET" } else { "MISSING" },
-                    app.spinner(),
-                    app.activity()
-                ),
-                Style::default().fg(Color::Gray),
-            ),
-        ]);
-        f.render_widget(
-            Paragraph::new(line1),
-            Rect::new(area.x + 1, area.y, area.width.saturating_sub(1), 1),
-        );
-        f.render_widget(
-            Paragraph::new(status_strip_line(app)),
-            Rect::new(area.x + 1, area.y + 1, area.width.saturating_sub(1), 1),
-        );
-    }
+            Style::default().fg(Color::Gray),
+        ),
+    ]);
+    f.render_widget(
+        Paragraph::new(line1),
+        Rect::new(area.x + 1, area.y, area.width.saturating_sub(1), 1),
+    );
+    f.render_widget(
+        Paragraph::new(status_strip_line(app)),
+        Rect::new(area.x + 1, area.y + 1, area.width.saturating_sub(1), 1),
+    );
 }
 
 fn status_strip_line(app: &App) -> Line<'static> {
@@ -1351,31 +1305,6 @@ fn status_strip_line(app: &App) -> Line<'static> {
                 fmt_elapsed(app.started.elapsed())
             ),
             Style::default().fg(Color::DarkGray),
-        ),
-    ])
-}
-
-fn header_info_line(app: &App) -> Line<'static> {
-    Line::from(vec![
-        Span::styled(
-            "DEEP-EYE",
-            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
-        ),
-        Span::styled("  //  codename: ", Style::default().fg(Color::DarkGray)),
-        Span::styled(
-            "KAGURA",
-            Style::default().fg(CODENAME).add_modifier(Modifier::BOLD),
-        ),
-        Span::styled(
-            format!(
-                "  │  model: {}  │  key: {}  │  {} {}  │  {}",
-                app.model,
-                if app.key_set { "set" } else { "missing" },
-                app.spinner(),
-                app.activity(),
-                fmt_elapsed(app.started.elapsed())
-            ),
-            Style::default().fg(Color::Gray),
         ),
     ])
 }
@@ -2012,7 +1941,7 @@ mod tests {
     }
 
     #[test]
-    fn wide_view_has_figlet_kagura_and_panels() {
+    fn wide_view_has_kagura_and_panels() {
         let mut app = app();
         let s = render(&mut app, 120, 34);
         assert!(s.contains("DEEP-EYE"), "missing brand:\n{s}");
@@ -2021,7 +1950,7 @@ mod tests {
         assert!(s.contains("DOCKER"), "missing docker:\n{s}");
         assert!(s.contains("LLM USAGE"), "missing usage:\n{s}");
         assert!(s.contains("Prompt"), "missing prompt:\n{s}");
-        assert!(s.contains("____"), "missing figlet art:\n{s}");
+        assert!(!s.contains("____"), "figlet art should be gone:\n{s}");
     }
 
     #[test]
@@ -2033,7 +1962,33 @@ mod tests {
         assert!(s.contains("Docker"));
         assert!(s.contains("LLM"));
         assert!(s.contains("Prompt"));
-        assert!(s.contains("____"), "expected figlet at 80x24:\n{s}");
+        assert!(!s.contains("____"), "figlet should not render:\n{s}");
+    }
+
+    #[test]
+    fn docker_status_is_printed_to_output() {
+        let mut app = app();
+        app.apply(UiMsg::Docker(DockerStatus {
+            docker_bin: "docker".into(),
+            cli_available: true,
+            daemon_running: true,
+            server_version: Some("27.0.0".into()),
+            image: "deep-eye/kali-tools:latest".into(),
+            image_present: Some(true),
+            containers: vec![deep_eye_tools::container::DockerContainerStatus {
+                name: "deep-eye-kali-tools".into(),
+                running: true,
+                status: "running".into(),
+            }],
+            error: None,
+        }));
+        assert!(
+            app.output
+                .iter()
+                .any(|line| line.starts_with("docker: online 27.0.0")),
+            "docker status missing from output: {:?}",
+            app.output
+        );
     }
 
     #[test]

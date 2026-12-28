@@ -181,8 +181,10 @@ read-only root, pids/memory/cpu limits, no host mounts or docker socket, an expl
 env allowlist, scope checked **before** the container starts, timeout and output caps.
 
 Check Docker/container status as JSON with `deep-eye tools status` (honors
-`DEEP_EYE_DOCKER_BIN`). Start the bundled SearXNG instance with
-`docker compose -f docker/searxng/docker-compose.yml up -d` or
+`DEEP_EYE_DOCKER_BIN`). Onboarding and the interactive console check Docker, build
+the Kali image when missing with the embedded Dockerfile, and start the
+`deep-eye-kali-tools` container when it is not running. Start the bundled SearXNG
+instance with `docker compose -f docker/searxng/docker-compose.yml up -d` or
 `deep-eye onboard --searxng-url http://127.0.0.1:8888 --start-docker`.
 See `docs/KALI_DOCKER.md`, `docs/CONFIGURATION.md` and
 `docs/MCP_SECURITY_SERVERS.md` for the toolset, integrations and installed MCP
