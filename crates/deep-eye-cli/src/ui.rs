@@ -12,7 +12,7 @@ use deep_eye_core::redact::SecretRedactor;
 use deep_eye_engine::ScanResults;
 use deep_eye_tools::container::DockerStatus;
 use ratatui::{
-    layout::{Constraint, Layout, Rect},
+    layout::{Alignment, Constraint, Layout, Rect},
     style::{Color, Modifier, Style},
     text::{Line, Span},
     widgets::{
@@ -26,31 +26,73 @@ use std::time::{Duration, Instant};
 use tokio::sync::mpsc::{self, UnboundedSender};
 use unicode_segmentation::UnicodeSegmentation;
 
-const ACCENT: Color = Color::Cyan;
-const CODENAME: Color = Color::Magenta;
+// Midnight mission-control palette. Every foreground is >= 4.5:1 on the
+// surfaces below; vivid hues are reserved for state, focus, and section identity.
+const INK: Color = Color::Rgb(7, 11, 20);
+const CANVAS: Color = Color::Rgb(7, 11, 20);
+const SURFACE: Color = Color::Rgb(13, 20, 36);
+const SURFACE_LOW: Color = Color::Rgb(10, 16, 30);
+const SURFACE_HI: Color = Color::Rgb(19, 29, 51);
+const INSET: Color = Color::Rgb(8, 13, 25);
+const BORDER: Color = Color::Rgb(38, 53, 83);
+const BORDER_HI: Color = Color::Rgb(58, 79, 120);
+const TEXT: Color = Color::Rgb(236, 243, 255);
+const TEXT2: Color = Color::Rgb(182, 196, 222);
+const MUTED: Color = Color::Rgb(130, 148, 181);
+const CYAN: Color = Color::Rgb(34, 211, 238);
+const SKY: Color = Color::Rgb(96, 182, 255);
+const VIOLET: Color = Color::Rgb(167, 139, 250);
+const PINK: Color = Color::Rgb(244, 114, 182);
+const MAGENTA: Color = Color::Rgb(255, 92, 168);
+const GREEN: Color = Color::Rgb(52, 211, 153);
+const AMBER: Color = Color::Rgb(251, 191, 36);
+const RED: Color = Color::Rgb(251, 113, 133);
+const ORANGE: Color = Color::Rgb(251, 146, 60);
+
+fn bg_canvas() -> Style {
+    Style::default().bg(CANVAS).fg(TEXT)
+}
+
+fn panel_block(bg: Color, border: Color) -> Block<'static> {
+    Block::bordered()
+        .border_type(BorderType::Rounded)
+        .border_style(Style::default().fg(border))
+        .style(Style::default().bg(bg))
+}
+
+fn chip(text: impl Into<String>, bg: Color) -> Span<'static> {
+    Span::styled(
+        text.into(),
+        Style::default().bg(bg).fg(INK).add_modifier(Modifier::BOLD),
+    )
+}
+
+fn label(text: impl Into<String>) -> Span<'static> {
+    Span::styled(text.into(), Style::default().fg(MUTED))
+}
 
 const COMMANDS: &[(&str, &str)] = &[
     ("/help", "Commands and keybindings"),
     ("/status", "Config, Docker, and usage"),
     ("/model", "Configured model"),
     ("/agent ", "Run ReAct agent loop (dry-run, 6 steps)"),
-    ("/agents", "Open agent/sub-agent ReAct detail"),
+    ("/agents", "Inspect agents and sub-agent traces"),
     ("/scan ", "Run a scan against an allowed URL"),
-    ("/docker", "Refresh Docker status"),
+    ("/docker", "Refresh Docker and auto-start tools"),
     ("/clear", "Clear output"),
     ("/exit", "Quit"),
 ];
 
-const HELP: &str = "/agent <goal>  run agent (dry-run, 6 steps)\n\
-/agents [id]   open agent/sub-agent ReAct detail\n\
-/scan <url>    run scan\n\
-/status        config, Docker, and usage status\n\
+const HELP: &str = "/agent <goal>  run ReAct agent loop (dry-run, 6 steps)\n\
+/agents [id]   inspect agent and sub-agent traces\n\
+/scan <url>    run a scoped scan\n\
+/status        config, Docker, and LLM usage status\n\
 /model         configured model\n\
-/docker        refresh Docker status\n\
+/docker        refresh Docker and start tools container\n\
 /clear         clear output\n\
 /help          this help\n\
 /exit, /quit   quit\n\
-Keys: Enter send · Tab complete · Up/Down palette/history · PgUp/PgDn scroll · F1 output · F2 agents · Ctrl+C quit";
+Keys: Enter send · Tab complete · Up/Down palette/history · PgUp/PgDn scroll · F1 Output · F2 Agents · F5 Docker · Ctrl+C quit";
 
 #[derive(Default)]
 struct Editor {
@@ -266,8 +308,9 @@ impl App {
             hist_pos: None,
             draft: String::new(),
             output: vec![
-                "Deep Eye interactive shell ready.".into(),
-                "Use /agent <goal> for the ReAct loop or /scan <url> for a scoped scan. /help lists commands.".into(),
+                "Welcome to Deep Eye · Kagura — agentic security console.".into(),
+                "Quick start  /agent <goal>  ·  /scan <url>  ·  /help".into(),
+                "Type / for commands  ·  Tab completes  ·  F2 opens agent detail".into(),
             ],
             scroll: 0,
             follow: true,
@@ -1037,14 +1080,11 @@ impl App {
         if let Some(scan) = &self.scan {
             if lines.len() < max_lines {
                 lines.push(Line::from(vec![
-                    Span::styled("◆ scan ", Style::default().fg(Color::Green)),
+                    Span::styled("◆ scan ", Style::default().fg(ORANGE)),
+                    Span::styled(truncate_chars(&scan.target, 24), Style::default().fg(TEXT)),
                     Span::styled(
-                        truncate_chars(&scan.target, 28),
-                        Style::default().fg(Color::White),
-                    ),
-                    Span::styled(
-                        format!(" ({} findings)", scan.findings.len()),
-                        Style::default().fg(Color::DarkGray),
+                        format!("  {} findings", scan.findings.len()),
+                        Style::default().fg(MUTED),
                     ),
                 ]));
                 for (i, (sev, kind, _)) in scan.findings.iter().take(4).enumerate() {
@@ -1058,32 +1098,32 @@ impl App {
                         "├─ "
                     };
                     lines.push(Line::from(vec![
-                        Span::styled(
-                            format!("  {connector}"),
-                            Style::default().fg(Color::DarkGray),
-                        ),
+                        Span::styled(format!("  {connector}"), Style::default().fg(BORDER_HI)),
                         Span::styled(format!("[{sev}] "), severity_style(sev)),
-                        Span::styled(truncate_chars(kind, 18), Style::default().fg(Color::Gray)),
+                        Span::styled(truncate_chars(kind, 18), Style::default().fg(TEXT2)),
                     ]));
                 }
             }
         }
         if lines.is_empty() {
-            lines.push(Line::from(Span::styled(
-                "No execution graph yet",
-                Style::default().fg(Color::DarkGray),
-            )));
+            lines.push(Line::from(vec![
+                Span::styled("○ ", Style::default().fg(MUTED)),
+                Span::styled("No agents running yet", Style::default().fg(TEXT2)),
+            ]));
             if max_lines > 1 {
-                lines.push(Line::from(Span::styled(
-                    "/agent <goal> or /scan <url>",
-                    Style::default().fg(Color::DarkGray),
-                )));
+                lines.push(Line::from(vec![
+                    Span::styled("/agent ", Style::default().fg(CYAN)),
+                    Span::styled("<goal>", Style::default().fg(MUTED)),
+                    Span::styled(" or ", Style::default().fg(MUTED)),
+                    Span::styled("/scan ", Style::default().fg(ORANGE)),
+                    Span::styled("<url>", Style::default().fg(MUTED)),
+                ]));
             }
         }
         if overflow > 0 && lines.len() < max_lines {
             lines.push(Line::from(Span::styled(
                 format!("… +{overflow} more"),
-                Style::default().fg(Color::DarkGray),
+                Style::default().fg(MUTED),
             )));
         }
         lines
@@ -1130,95 +1170,150 @@ fn fmt_ms(ms: u64) -> String {
     }
 }
 
-fn status_style(status: &str) -> Style {
-    match status {
-        "running" => Style::default().fg(Color::Yellow),
-        "completed" => Style::default().fg(Color::Green),
-        "failed" => Style::default().fg(Color::Red),
-        _ => Style::default().fg(Color::Yellow),
+fn fmt_count(n: u64) -> String {
+    if n >= 1_000_000 {
+        format!("{:.1}M", n as f64 / 1_000_000.0)
+    } else if n >= 1_000 {
+        format!("{:.1}k", n as f64 / 1_000.0)
+    } else {
+        n.to_string()
     }
 }
 
 fn status_color(status: &str) -> Color {
     match status {
-        "running" => Color::Yellow,
-        "completed" => Color::Green,
-        "failed" => Color::Red,
-        _ => Color::Yellow,
+        "running" => AMBER,
+        "completed" => GREEN,
+        "failed" => RED,
+        _ => AMBER,
+    }
+}
+
+fn status_icon(status: &str) -> &'static str {
+    match status {
+        "running" => "◌",
+        "completed" => "✓",
+        "failed" => "✗",
+        _ => "●",
+    }
+}
+
+fn status_style(status: &str) -> Style {
+    Style::default()
+        .fg(status_color(status))
+        .add_modifier(Modifier::BOLD)
+}
+
+fn tool_visual(status: ToolStatus) -> (&'static str, Color, &'static str) {
+    match status {
+        ToolStatus::Running => ("◌", AMBER, "running"),
+        ToolStatus::Allowed => ("✓", GREEN, "ok"),
+        ToolStatus::Denied => ("⊘", RED, "denied"),
+        ToolStatus::Error => ("✗", RED, "error"),
     }
 }
 
 fn severity_style(sev: &str) -> Style {
     match sev.to_ascii_lowercase().as_str() {
-        "critical" => Style::default().fg(Color::Red).add_modifier(Modifier::BOLD),
-        "high" => Style::default().fg(Color::LightRed),
-        "medium" => Style::default().fg(Color::Yellow),
-        "low" => Style::default().fg(Color::Cyan),
-        _ => Style::default().fg(Color::DarkGray),
+        "critical" => Style::default().fg(RED).add_modifier(Modifier::BOLD),
+        "high" => Style::default().fg(ORANGE).add_modifier(Modifier::BOLD),
+        "medium" => Style::default().fg(AMBER),
+        "low" => Style::default().fg(CYAN),
+        "info" => Style::default().fg(SKY),
+        _ => Style::default().fg(MUTED),
+    }
+}
+
+fn usage_brief(usage: &LlmUsage) -> String {
+    let calls = if usage.calls == 1 {
+        "1 call".to_string()
+    } else {
+        format!("{} calls", usage.calls)
+    };
+    if usage.calls == 0 {
+        return format!("{calls} · no tokens");
+    }
+    if usage.missing_usage_calls == usage.calls {
+        format!("{calls} · tok n/a")
+    } else {
+        format!("{calls} · {} tok", fmt_count(usage.total_tokens))
     }
 }
 
 fn agent_line(agent: &AgentNode, prefix: &str) -> Line<'static> {
-    let status_color = status_color(&agent.status);
-    let elapsed = agent
-        .finished
-        .unwrap_or_else(Instant::now)
-        .duration_since(agent.started);
-    let goal = truncate_chars(&agent.goal.replace('\n', " "), 22);
-    Line::from(vec![
-        Span::styled(prefix.to_string(), Style::default().fg(Color::DarkGray)),
-        Span::styled("● ", Style::default().fg(status_color)),
-        Span::styled(short_id(&agent.id), Style::default().fg(Color::White)),
+    let color = status_color(&agent.status);
+    let goal = truncate_chars(&agent.goal.replace('\n', " "), 12);
+    let mut spans = Vec::new();
+    if !prefix.is_empty() {
+        spans.push(Span::styled(
+            prefix.to_string(),
+            Style::default().fg(BORDER_HI),
+        ));
+    }
+    spans.extend([
         Span::styled(
-            format!(" {} ", agent.status),
-            Style::default().fg(status_color),
+            format!("{} ", status_icon(&agent.status)),
+            Style::default().fg(color).add_modifier(Modifier::BOLD),
         ),
         Span::styled(
-            format!("{}/{} ", agent.current_step, agent.max_steps),
-            Style::default().fg(Color::DarkGray),
+            short_id(&agent.id),
+            Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
         ),
-        Span::styled(fmt_elapsed(elapsed), Style::default().fg(Color::DarkGray)),
-        Span::styled(format!(" {goal}"), Style::default().fg(Color::Gray)),
-    ])
+        Span::styled(format!(" {}", agent.status), Style::default().fg(color)),
+        Span::styled(
+            format!(" {}/{}", agent.current_step, agent.max_steps),
+            Style::default().fg(MUTED),
+        ),
+        Span::styled(format!(" {goal}"), Style::default().fg(TEXT2)),
+    ]);
+    Line::from(spans)
 }
 
 fn tool_graph_line(tool: &ToolView, prefix: &str) -> Line<'static> {
-    let (mark, color) = match tool.status {
-        ToolStatus::Running => ("◌ ", Color::Yellow),
-        ToolStatus::Allowed => ("✓ ", Color::Green),
-        ToolStatus::Denied => ("⊘ ", Color::Red),
-        ToolStatus::Error => ("✗ ", Color::Red),
-    };
+    let (mark, color, _) = tool_visual(tool.status);
     let time = tool
         .elapsed_ms
         .map(fmt_ms)
         .unwrap_or_else(|| fmt_ms(tool.started.elapsed().as_millis() as u64));
     Line::from(vec![
-        Span::styled(prefix.to_string(), Style::default().fg(Color::DarkGray)),
-        Span::styled(mark.to_string(), Style::default().fg(color)),
+        Span::styled(prefix.to_string(), Style::default().fg(BORDER_HI)),
         Span::styled(
-            truncate_chars(&tool.name, 16),
-            Style::default().fg(Color::Gray),
+            format!("{mark} "),
+            Style::default().fg(color).add_modifier(Modifier::BOLD),
         ),
-        Span::styled(format!(" {time}"), Style::default().fg(Color::DarkGray)),
+        Span::styled(truncate_chars(&tool.name, 16), Style::default().fg(TEXT2)),
+        Span::styled(format!(" {time}"), Style::default().fg(MUTED)),
     ])
 }
 
 fn draw(f: &mut Frame, app: &mut App) {
     let area = f.area();
+    f.render_widget(Block::default().style(bg_canvas()), area);
     if area.width < 40 || area.height < 12 {
         f.render_widget(
-            Paragraph::new("Resize: 40x12 min\nCtrl+C quit")
-                .wrap(Wrap { trim: true })
-                .style(Style::default().fg(Color::Yellow)),
+            Paragraph::new(vec![
+                Line::from(vec![
+                    chip(" DEEP-EYE ", CYAN),
+                    Span::raw(" "),
+                    chip(" KAGURA ", PINK),
+                ]),
+                Line::raw(""),
+                Line::styled(
+                    "Resize: 40x12 min",
+                    Style::default().fg(AMBER).add_modifier(Modifier::BOLD),
+                ),
+                Line::styled("Ctrl+C quit", Style::default().fg(MUTED)),
+            ])
+            .wrap(Wrap { trim: true })
+            .style(bg_canvas()),
             area,
         );
         return;
     }
 
-    let show_sidebar = area.width >= 100 && area.height >= 22;
-    let [header, body, input, footer] = Layout::vertical([
+    let [header, gap, body, input, footer] = Layout::vertical([
         Constraint::Length(2),
+        Constraint::Length(1),
         Constraint::Min(4),
         Constraint::Length(3),
         Constraint::Length(1),
@@ -1226,11 +1321,27 @@ fn draw(f: &mut Frame, app: &mut App) {
     .areas(area);
 
     draw_header(f, app, header);
+    let _ = gap;
 
+    let body = inset_h(body, 1);
+    let input = inset_h(input, 1);
+    let show_sidebar = area.width >= 104 && area.height >= 22;
     if show_sidebar {
-        let [main, side] =
-            Layout::horizontal([Constraint::Min(58), Constraint::Length(40)]).areas(body);
+        let side_w = if area.width >= 124 {
+            44
+        } else if area.width >= 112 {
+            42
+        } else {
+            40
+        };
+        let [main, spacer, side] = Layout::horizontal([
+            Constraint::Min(54),
+            Constraint::Length(1),
+            Constraint::Length(side_w),
+        ])
+        .areas(body);
         draw_main(f, app, main);
+        let _ = spacer;
         draw_sidebar(f, app, side);
     } else {
         draw_main(f, app, body);
@@ -1246,75 +1357,120 @@ fn draw(f: &mut Frame, app: &mut App) {
             .saturating_sub(body.y)
             .min(suggestions.len() as u16 + 2);
         if max_h >= 3 {
-            let width = input.width.min(62).min(area.width);
+            let width = input.width.min(66).min(area.width);
             let rect = Rect::new(input.x, input.y.saturating_sub(max_h), width, max_h);
             draw_palette(f, app, rect, &suggestions);
         }
     }
 }
 
+fn inset_h(area: Rect, n: u16) -> Rect {
+    if area.width <= n * 2 {
+        return area;
+    }
+    Rect::new(area.x + n, area.y, area.width - n * 2, area.height)
+}
+
 fn draw_header(f: &mut Frame, app: &App, area: Rect) {
-    let line1 = Line::from(vec![
-        Span::styled(
-            " DEEP-EYE ",
-            Style::default()
-                .bg(ACCENT)
-                .fg(Color::Black)
-                .add_modifier(Modifier::BOLD),
-        ),
+    f.render_widget(Block::default().style(Style::default().bg(SURFACE)), area);
+    draw_compact_header(f, app, area);
+}
+
+fn draw_compact_header(f: &mut Frame, app: &App, area: Rect) {
+    let right_w = if area.width >= 60 { 24 } else { 8 };
+    let left_w = area.width.saturating_sub(right_w);
+    let brand = Line::from(vec![
+        Span::styled("▌ ", Style::default().fg(CYAN).add_modifier(Modifier::BOLD)),
+        chip(" DEEP-EYE ", CYAN),
         Span::raw(" "),
         Span::styled(
-            "KAGURA",
-            Style::default().fg(CODENAME).add_modifier(Modifier::BOLD),
+            "◆ ",
+            Style::default().fg(MAGENTA).add_modifier(Modifier::BOLD),
         ),
         Span::styled(
-            format!(
-                "  │  {}  │  KEY {}  │  {} {}",
-                app.model,
-                if app.key_set { "SET" } else { "MISSING" },
-                app.spinner(),
-                app.activity()
-            ),
-            Style::default().fg(Color::Gray),
+            "KAGURA",
+            Style::default().fg(PINK).add_modifier(Modifier::BOLD),
         ),
     ]);
+    f.render_widget(Paragraph::new(brand), Rect::new(area.x, area.y, left_w, 1));
+    let right_line = if app.busy_count() > 0 {
+        Line::from(vec![
+            Span::styled(
+                format!("{} {}", app.spinner(), app.activity()),
+                Style::default().fg(AMBER).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                format!("  {}", fmt_elapsed(app.started.elapsed())),
+                Style::default().fg(MUTED),
+            ),
+        ])
+    } else {
+        Line::from(vec![
+            Span::styled(
+                "● idle",
+                Style::default().fg(GREEN).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                format!("  {}", fmt_elapsed(app.started.elapsed())),
+                Style::default().fg(MUTED),
+            ),
+        ])
+    };
     f.render_widget(
-        Paragraph::new(line1),
-        Rect::new(area.x + 1, area.y, area.width.saturating_sub(1), 1),
+        Paragraph::new(right_line).alignment(Alignment::Right),
+        Rect::new(area.x + left_w, area.y, right_w, 1),
     );
+
+    let mut spans = vec![
+        label("MODEL "),
+        Span::styled(
+            truncate_chars(&app.model, 14),
+            Style::default().fg(SKY).add_modifier(Modifier::BOLD),
+        ),
+        label("  KEY "),
+        key_chip(app),
+    ];
+    if area.width >= 58 {
+        spans.extend([
+            label("  DOCKER "),
+            Span::styled(
+                app.docker_state_short().0,
+                Style::default()
+                    .fg(app.docker_state_short().1)
+                    .add_modifier(Modifier::BOLD),
+            ),
+            label("  LLM "),
+            Span::styled(
+                usage_brief(&app.usage),
+                Style::default().fg(ORANGE).add_modifier(Modifier::BOLD),
+            ),
+        ]);
+    }
     f.render_widget(
-        Paragraph::new(status_strip_line(app)),
+        Paragraph::new(Line::from(spans)),
         Rect::new(area.x + 1, area.y + 1, area.width.saturating_sub(1), 1),
     );
 }
 
-fn status_strip_line(app: &App) -> Line<'static> {
-    Line::from(vec![
-        Span::styled(" Docker ", Style::default().fg(Color::DarkGray)),
-        Span::styled(truncate_chars(&app.docker_summary(), 34), docker_style(app)),
-        Span::styled("  │  LLM ", Style::default().fg(Color::DarkGray)),
-        Span::styled(
-            truncate_chars(&app.usage_summary(), 36),
-            Style::default().fg(Color::Gray),
-        ),
-        Span::styled(
-            format!(
-                "  │  agents {}  │  tools {}  │  {}",
-                app.agents.len(),
-                app.tools.len(),
-                fmt_elapsed(app.started.elapsed())
-            ),
-            Style::default().fg(Color::DarkGray),
-        ),
-    ])
+fn key_chip(app: &App) -> Span<'static> {
+    if app.key_set {
+        chip(" SET ", GREEN)
+    } else {
+        chip(" MISSING ", RED)
+    }
 }
 
-fn docker_style(app: &App) -> Style {
-    match &app.docker {
-        None if app.docker_checking => Style::default().fg(Color::DarkGray),
-        Some(s) if s.daemon_running => Style::default().fg(Color::Green),
-        Some(_) => Style::default().fg(Color::Yellow),
-        None => Style::default().fg(Color::DarkGray),
+impl App {
+    fn docker_state_short(&self) -> (&'static str, Color) {
+        if self.docker_checking && self.docker.is_none() {
+            return ("checking", AMBER);
+        }
+        match &self.docker {
+            None => ("unknown", MUTED),
+            Some(s) if !s.cli_available => ("CLI off", RED),
+            Some(s) if !s.daemon_running => ("daemon off", AMBER),
+            Some(_) => ("online", GREEN),
+        }
     }
 }
 
@@ -1325,43 +1481,160 @@ fn draw_main(f: &mut Frame, app: &mut App, area: Rect) {
     }
 }
 
-fn draw_output(f: &mut Frame, app: &mut App, area: Rect) {
-    let title = format!(
-        " Output  ·  {}  ·  {} lines ",
-        app.activity(),
-        app.output.len()
+fn draw_view_tabs(f: &mut Frame, app: &App, area: Rect) {
+    if area.width == 0 || area.height == 0 {
+        return;
+    }
+    let out_active = app.view == View::Output;
+    let ag_active = app.view == View::Agents;
+    let out_style = if out_active {
+        Style::default()
+            .fg(INK)
+            .bg(CYAN)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(TEXT2).bg(SURFACE_HI)
+    };
+    let ag_style = if ag_active {
+        Style::default()
+            .fg(INK)
+            .bg(VIOLET)
+            .add_modifier(Modifier::BOLD)
+    } else {
+        Style::default().fg(TEXT2).bg(SURFACE_HI)
+    };
+    let count = app.agents.len();
+    let ag_label = if count > 0 {
+        format!(" AGENTS {count} ")
+    } else {
+        " AGENTS ".to_string()
+    };
+    let tabs = Line::from(vec![
+        Span::styled(" OUTPUT ", out_style),
+        Span::raw(" "),
+        Span::styled(ag_label, ag_style),
+    ]);
+    let right = match app.view {
+        View::Output => format!("{} · {} lines", app.activity(), app.output.len()),
+        View::Agents => "Agent Detail · ReAct Loop".to_string(),
+    };
+    let right_w = (right.chars().count() as u16 + 2).min(area.width / 2);
+    let left_w = area.width.saturating_sub(right_w);
+    f.render_widget(Paragraph::new(tabs), Rect::new(area.x, area.y, left_w, 1));
+    f.render_widget(
+        Paragraph::new(Line::styled(right, Style::default().fg(MUTED))).alignment(Alignment::Right),
+        Rect::new(area.x + left_w, area.y, right_w, 1),
     );
-    let block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(Color::DarkGray))
-        .title(Span::styled(
-            title,
-            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
-        ));
+}
+
+fn workspace_content(inner: Rect) -> (Rect, Rect) {
+    let y = inner.y + 2;
+    let h = inner.height.saturating_sub(2);
+    let text = Rect::new(inner.x + 1, y, inner.width.saturating_sub(3), h);
+    let bar = Rect::new(inner.x + inner.width.saturating_sub(1), y, 1, h);
+    (text, bar)
+}
+
+fn draw_scrollbar(f: &mut Frame, area: Rect, max_scroll: u16, pos: u16, color: Color) {
+    if area.width == 0 || area.height == 0 || max_scroll == 0 {
+        return;
+    }
+    let mut state =
+        ScrollbarState::new(max_scroll as usize).position((pos as usize).min(max_scroll as usize));
+    f.render_stateful_widget(
+        Scrollbar::new(ScrollbarOrientation::VerticalRight)
+            .begin_symbol(None)
+            .end_symbol(None)
+            .style(Style::default().fg(color)),
+        area,
+        &mut state,
+    );
+}
+
+fn transcript_line(text: &str) -> Line<'static> {
+    if let Some(rest) = text.strip_prefix("> ") {
+        return Line::from(vec![
+            Span::styled("❯ ", Style::default().fg(CYAN).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                rest.to_string(),
+                Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+            ),
+        ]);
+    }
+    if text.starts_with("error:") {
+        return Line::from(vec![
+            Span::styled("✗ ", Style::default().fg(RED).add_modifier(Modifier::BOLD)),
+            Span::styled(text.to_string(), Style::default().fg(RED)),
+        ]);
+    }
+    if text.starts_with("warning:") || text.starts_with("skills warning") {
+        return Line::from(vec![
+            Span::styled(
+                "⚠ ",
+                Style::default().fg(AMBER).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(text.to_string(), Style::default().fg(AMBER)),
+        ]);
+    }
+    if text.starts_with("scan complete:") {
+        return Line::from(vec![
+            Span::styled(
+                "✓ ",
+                Style::default().fg(GREEN).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                text.to_string(),
+                Style::default().fg(GREEN).add_modifier(Modifier::BOLD),
+            ),
+        ]);
+    }
+    if text.starts_with("docker:") {
+        return Line::from(vec![
+            Span::styled("◆ ", Style::default().fg(SKY).add_modifier(Modifier::BOLD)),
+            Span::styled(text.to_string(), Style::default().fg(SKY)),
+        ]);
+    }
+    if text.starts_with('[') {
+        let color = if text.contains("failed") {
+            RED
+        } else if text.contains("completed") {
+            GREEN
+        } else {
+            TEXT2
+        };
+        return Line::from(Span::styled(text.to_string(), Style::default().fg(color)));
+    }
+    if text.starts_with("Welcome to") {
+        return Line::from(vec![
+            Span::styled("◆ ", Style::default().fg(PINK).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                text.to_string(),
+                Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+            ),
+        ]);
+    }
+    if text.starts_with("Quick start") {
+        return Line::from(Span::styled(text.to_string(), Style::default().fg(TEXT2)));
+    }
+    if text.starts_with("Type /") {
+        return Line::from(Span::styled(text.to_string(), Style::default().fg(MUTED)));
+    }
+    Line::from(Span::styled(text.to_string(), Style::default().fg(TEXT2)))
+}
+
+fn draw_output(f: &mut Frame, app: &mut App, area: Rect) {
+    let block = panel_block(SURFACE, BORDER);
     let inner = block.inner(area);
-    let lines: Vec<Line<'static>> = app
-        .output
-        .iter()
-        .map(|text| {
-            let style = if text.starts_with("error") {
-                Style::default().fg(Color::Red)
-            } else if text.starts_with("warning") || text.starts_with("skills warning") {
-                Style::default().fg(Color::Yellow)
-            } else if text.starts_with("scan complete") {
-                Style::default().fg(Color::Green)
-            } else if text.starts_with('>') {
-                Style::default().fg(ACCENT)
-            } else {
-                Style::default().fg(Color::Gray)
-            };
-            Line::styled(text.clone(), style)
-        })
-        .collect();
-    let paragraph = Paragraph::new(lines)
-        .wrap(Wrap { trim: false })
-        .block(block);
-    let total = paragraph.line_count(inner.width) as u16;
-    let max_scroll = total.saturating_sub(inner.height);
+    f.render_widget(block, area);
+    draw_view_tabs(f, app, Rect::new(inner.x, inner.y, inner.width, 1));
+    if inner.width < 6 || inner.height < 3 {
+        return;
+    }
+    let (text_rect, bar_rect) = workspace_content(inner);
+    let lines: Vec<Line<'static>> = app.output.iter().map(|t| transcript_line(t)).collect();
+    let paragraph = Paragraph::new(lines).wrap(Wrap { trim: false });
+    let total = paragraph.line_count(text_rect.width) as u16;
+    let max_scroll = total.saturating_sub(text_rect.height);
     let scroll = if app.follow {
         app.scroll = max_scroll;
         max_scroll
@@ -1369,39 +1642,53 @@ fn draw_output(f: &mut Frame, app: &mut App, area: Rect) {
         app.scroll = app.scroll.min(max_scroll);
         app.scroll
     };
-    f.render_widget(paragraph.scroll((scroll, 0)), area);
-    if max_scroll > 0 {
-        let mut state = ScrollbarState::new(total.saturating_sub(inner.height) as usize)
-            .position(scroll as usize);
-        f.render_stateful_widget(
-            Scrollbar::new(ScrollbarOrientation::VerticalRight)
-                .begin_symbol(None)
-                .end_symbol(None)
-                .style(Style::default().fg(Color::DarkGray)),
-            area,
-            &mut state,
-        );
-    }
+    f.render_widget(paragraph.scroll((scroll, 0)), text_rect);
+    draw_scrollbar(f, bar_rect, max_scroll, scroll, CYAN);
 }
 
 fn draw_agents(f: &mut Frame, app: &mut App, area: Rect) {
-    let block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(ACCENT))
-        .title(Span::styled(
-            " Agent Detail  ·  ReAct Loop  (F2/Esc back) ",
-            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
-        ));
+    let block = panel_block(SURFACE, BORDER);
     let inner = block.inner(area);
     f.render_widget(block, area);
-
+    draw_view_tabs(f, app, Rect::new(inner.x, inner.y, inner.width, 1));
+    if inner.width < 6 || inner.height < 3 {
+        return;
+    }
+    let (content, full_bar) = workspace_content(inner);
     let Some((idx, agent)) = app.selected_agent() else {
-        f.render_widget(
-            Paragraph::new("No agent sessions yet.\nRun /agent <goal> to start a ReAct loop.\nSub-agents appear here as parent → child branches in the graph.")
-                .wrap(Wrap { trim: false })
-                .style(Style::default().fg(Color::Gray)),
-            inner,
-        );
+        let empty = vec![
+            Line::raw(""),
+            Line::from(vec![
+                Span::styled(
+                    "◆ ",
+                    Style::default().fg(VIOLET).add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    "No agent sessions yet",
+                    Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+                ),
+            ]),
+            Line::raw(""),
+            Line::from(vec![
+                Span::styled("  Run ", Style::default().fg(TEXT2)),
+                Span::styled(
+                    "/agent <goal>",
+                    Style::default().fg(CYAN).add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(" to watch the ReAct loop live.", Style::default().fg(TEXT2)),
+            ]),
+            Line::from(vec![
+                Span::styled("  Sub-agents appear as ", Style::default().fg(TEXT2)),
+                Span::styled("parent → child", Style::default().fg(VIOLET)),
+                Span::styled(" branches.", Style::default().fg(TEXT2)),
+            ]),
+            Line::raw(""),
+            Line::from(vec![
+                chip(" F2 ", VIOLET),
+                Span::styled(" returns to Output", Style::default().fg(MUTED)),
+            ]),
+        ];
+        f.render_widget(Paragraph::new(empty).wrap(Wrap { trim: false }), content);
         return;
     };
 
@@ -1409,28 +1696,37 @@ fn draw_agents(f: &mut Frame, app: &mut App, area: Rect) {
         Constraint::Length(1),
         Constraint::Length(1),
         Constraint::Length(1),
-        Constraint::Min(3),
+        Constraint::Min(1),
     ])
-    .areas(inner);
+    .areas(content);
 
     let titles: Vec<Line<'static>> = app
         .agents
         .iter()
         .map(|a| {
-            Line::styled(
-                format!(
-                    " {} {} ",
-                    short_id(&a.id),
-                    if a.running() { "●" } else { "○" }
+            Line::from(vec![
+                Span::styled(
+                    format!(" {} ", status_icon(&a.status)),
+                    Style::default().fg(status_color(&a.status)),
                 ),
-                status_style(&a.status),
-            )
+                Span::styled(
+                    format!("{} ", short_id(&a.id)),
+                    Style::default()
+                        .fg(status_color(&a.status))
+                        .add_modifier(Modifier::BOLD),
+                ),
+            ])
         })
         .collect();
     let tabs = Tabs::new(titles)
         .select(idx)
-        .divider("│")
-        .highlight_style(Style::default().fg(ACCENT).add_modifier(Modifier::BOLD));
+        .divider(Span::styled("│", Style::default().fg(BORDER)))
+        .highlight_style(
+            Style::default()
+                .bg(VIOLET)
+                .fg(INK)
+                .add_modifier(Modifier::BOLD),
+        );
     f.render_widget(tabs, tabs_area);
 
     let parent = agent
@@ -1443,20 +1739,25 @@ fn draw_agents(f: &mut Frame, app: &mut App, area: Rect) {
         .unwrap_or_else(Instant::now)
         .duration_since(agent.started);
     let meta = Line::from(vec![
-        Span::styled("● ", status_style(&agent.status)),
-        Span::styled(agent.status.clone(), status_style(&agent.status)),
         Span::styled(
-            format!(
-                "  │ depth {}  │ parent {}  │ loop {}/{}  │ {}  │ goal: {}",
-                agent.depth,
-                parent,
-                agent.current_step,
-                agent.max_steps,
-                fmt_elapsed(elapsed),
-                truncate_chars(&agent.goal.replace('\n', " "), 40)
-            ),
-            Style::default().fg(Color::Gray),
+            format!("{} ", status_icon(&agent.status)),
+            status_style(&agent.status),
         ),
+        Span::styled(agent.status.clone(), status_style(&agent.status)),
+        label("  ·  "),
+        Span::styled(
+            format!("depth {}", agent.depth),
+            Style::default().fg(VIOLET),
+        ),
+        label("  ·  "),
+        Span::styled(format!("parent {parent}"), Style::default().fg(MUTED)),
+        label("  ·  "),
+        Span::styled(
+            format!("{}/{} steps", agent.current_step, agent.max_steps),
+            Style::default().fg(CYAN),
+        ),
+        label("  ·  "),
+        Span::styled(fmt_elapsed(elapsed), Style::default().fg(MUTED)),
     ]);
     f.render_widget(Paragraph::new(meta), meta_area);
 
@@ -1465,17 +1766,20 @@ fn draw_agents(f: &mut Frame, app: &mut App, area: Rect) {
     } else {
         (agent.current_step as f64 / agent.max_steps as f64).clamp(0.0, 1.0)
     };
+    let gauge_color = if agent.running() {
+        AMBER
+    } else if agent.status == "failed" {
+        RED
+    } else {
+        VIOLET
+    };
     let gauge = Gauge::default()
         .ratio(ratio)
         .label(format!(
-            "ReAct loop {}/{}",
-            agent.current_step, agent.max_steps
+            "ReAct loop {}/{}  ·  {}",
+            agent.current_step, agent.max_steps, agent.status
         ))
-        .gauge_style(Style::default().fg(if agent.running() {
-            Color::Yellow
-        } else {
-            Color::Green
-        }))
+        .gauge_style(Style::default().fg(gauge_color).bg(SURFACE_HI))
         .use_unicode(true);
     f.render_widget(gauge, gauge_area);
 
@@ -1486,82 +1790,120 @@ fn draw_agents(f: &mut Frame, app: &mut App, area: Rect) {
     app.detail_scroll = app.detail_scroll.min(max_scroll);
     let scroll = app.detail_scroll;
     f.render_widget(paragraph.scroll((scroll, 0)), body_area);
-    if max_scroll > 0 {
-        let mut state = ScrollbarState::new(max_scroll as usize).position(scroll as usize);
-        f.render_stateful_widget(
-            Scrollbar::new(ScrollbarOrientation::VerticalRight)
-                .begin_symbol(None)
-                .end_symbol(None)
-                .style(Style::default().fg(Color::DarkGray)),
-            body_area,
-            &mut state,
-        );
-    }
+    let bar_rect = Rect::new(full_bar.x, body_area.y, 1, body_area.height);
+    draw_scrollbar(f, bar_rect, max_scroll, scroll, VIOLET);
 }
 
 fn react_lines(agent: &AgentNode, tools: &[ToolView]) -> Vec<Line<'static>> {
     let mut lines = Vec::new();
     if agent.steps.is_empty() {
-        lines.push(Line::styled(
-            "waiting for first model decision...",
-            Style::default().fg(Color::DarkGray),
-        ));
+        lines.push(Line::from(vec![
+            Span::styled(
+                "◌ ",
+                Style::default().fg(AMBER).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                "waiting for first model decision...",
+                Style::default().fg(MUTED),
+            ),
+        ]));
+        lines.push(Line::raw(""));
     }
     for step in &agent.steps {
-        let status = if !step.done {
-            "…"
+        let (status, status_color) = if !step.done {
+            ("…", AMBER)
         } else if step.allowed {
-            "✓"
+            ("✓", GREEN)
         } else {
-            "⊘"
+            ("⊘", RED)
         };
-        let status_color = if !step.done {
-            Color::Yellow
+        let state_text = if !step.done {
+            "running"
         } else if step.allowed {
-            Color::Green
+            "completed"
         } else {
-            Color::Red
+            "blocked"
         };
         let elapsed = step
             .finished
             .unwrap_or_else(Instant::now)
             .duration_since(step.started);
         lines.push(Line::from(vec![
-            Span::styled(
-                format!(" Loop {}/{} ", step.step, agent.max_steps),
-                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+            chip(
+                format!(" LOOP {:02}/{:02} ", step.step, agent.max_steps),
+                VIOLET,
             ),
-            Span::styled(format!("{status} "), Style::default().fg(status_color)),
+            Span::raw(" "),
             Span::styled(
-                format!("{}  ", fmt_elapsed(elapsed)),
-                Style::default().fg(Color::DarkGray),
+                format!("{status} "),
+                Style::default()
+                    .fg(status_color)
+                    .add_modifier(Modifier::BOLD),
             ),
             Span::styled(
-                if step.is_tool {
-                    "ACTION: tool"
-                } else {
-                    "ACTION"
-                },
-                Style::default().fg(Color::DarkGray),
+                state_text,
+                Style::default()
+                    .fg(status_color)
+                    .add_modifier(Modifier::BOLD),
             ),
+            Span::styled(
+                format!("  {}", fmt_ms(elapsed.as_millis() as u64)),
+                Style::default().fg(MUTED),
+            ),
+            Span::raw("  "),
+            if step.is_tool {
+                Span::styled(
+                    " TOOL ",
+                    Style::default()
+                        .bg(SURFACE_HI)
+                        .fg(CYAN)
+                        .add_modifier(Modifier::BOLD),
+                )
+            } else {
+                Span::styled(
+                    " MODEL ",
+                    Style::default()
+                        .bg(SURFACE_HI)
+                        .fg(PINK)
+                        .add_modifier(Modifier::BOLD),
+                )
+            },
         ]));
         lines.push(Line::from(vec![
-            Span::styled("  Reason  ", Style::default().fg(ACCENT)),
+            Span::styled(
+                "  Reason   ",
+                Style::default().fg(CYAN).add_modifier(Modifier::BOLD),
+            ),
             Span::styled(
                 if step.reason.trim().is_empty() {
                     "(none provided)".to_string()
                 } else {
                     step.reason.clone()
                 },
-                Style::default().fg(Color::Gray),
+                Style::default().fg(TEXT2),
             ),
         ]));
         lines.push(Line::from(vec![
-            Span::styled("  Action  ", Style::default().fg(ACCENT)),
-            Span::styled(step.action.clone(), Style::default().fg(Color::White)),
+            Span::styled(
+                "  Action   ",
+                Style::default().fg(PINK).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                step.action.clone(),
+                Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+            ),
         ]));
         lines.push(Line::from(vec![
-            Span::styled("  Observe ", Style::default().fg(ACCENT)),
+            Span::styled(
+                "  Observe  ",
+                Style::default()
+                    .fg(if step.done && !step.allowed {
+                        RED
+                    } else {
+                        GREEN
+                    })
+                    .add_modifier(Modifier::BOLD),
+            ),
             Span::styled(
                 if step.observation.is_empty() {
                     "pending...".to_string()
@@ -1569,9 +1911,9 @@ fn react_lines(agent: &AgentNode, tools: &[ToolView]) -> Vec<Line<'static>> {
                     step.observation.replace('\n', " ")
                 },
                 Style::default().fg(if step.done && !step.allowed {
-                    Color::Red
+                    RED
                 } else {
-                    Color::Gray
+                    TEXT2
                 }),
             ),
         ]));
@@ -1580,164 +1922,337 @@ fn react_lines(agent: &AgentNode, tools: &[ToolView]) -> Vec<Line<'static>> {
 
     let own_tools: Vec<&ToolView> = tools.iter().filter(|t| t.session_id == agent.id).collect();
     if !own_tools.is_empty() {
-        lines.push(Line::styled(
-            " TOOLS IN THIS SESSION ",
-            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
-        ));
+        lines.push(Line::from(chip(" TOOLS IN THIS SESSION ", CYAN)));
         for tool in own_tools {
-            let (mark, color, label) = match tool.status {
-                ToolStatus::Running => ("◌", Color::Yellow, "running"),
-                ToolStatus::Allowed => ("✓", Color::Green, "allowed"),
-                ToolStatus::Denied => ("⊘", Color::Red, "denied"),
-                ToolStatus::Error => ("✗", Color::Red, "error"),
-            };
+            let (mark, color, label) = tool_visual(tool.status);
             let time = tool
                 .elapsed_ms
                 .map(fmt_ms)
                 .unwrap_or_else(|| fmt_ms(tool.started.elapsed().as_millis() as u64));
             lines.push(Line::from(vec![
-                Span::styled(format!("  {mark} "), Style::default().fg(color)),
-                Span::styled(tool.name.clone(), Style::default().fg(Color::White)),
-                Span::styled(format!("  {label}  {time}  "), Style::default().fg(color)),
-                Span::styled(tool.summary.clone(), Style::default().fg(Color::DarkGray)),
+                Span::styled(
+                    format!("  {mark} "),
+                    Style::default().fg(color).add_modifier(Modifier::BOLD),
+                ),
+                Span::styled(
+                    tool.name.clone(),
+                    Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+                ),
+                Span::raw(" "),
+                chip(format!(" {label} "), color),
+                Span::styled(format!("  {time}  "), Style::default().fg(MUTED)),
+                Span::styled(tool.summary.clone(), Style::default().fg(TEXT2)),
             ]));
         }
         lines.push(Line::raw(""));
     }
 
     if !agent.summary.is_empty() {
-        lines.push(Line::styled(
-            " SUMMARY ",
-            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
-        ));
+        lines.push(Line::from(chip(" SUMMARY ", PINK)));
         for line in agent.summary.lines() {
-            lines.push(Line::styled(
-                line.to_string(),
-                Style::default().fg(Color::Gray),
-            ));
+            lines.push(Line::styled(line.to_string(), Style::default().fg(TEXT2)));
         }
     }
     lines
 }
 
 fn draw_sidebar(f: &mut Frame, app: &App, area: Rect) {
-    let block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(Color::DarkGray))
-        .title(Span::styled(
-            " Mission Control ",
-            Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
-        ));
+    let block = panel_block(SURFACE_LOW, BORDER).title(Line::from(vec![
+        chip(" ◆ MISSION CONTROL ", VIOLET),
+        Span::styled(" telemetry ", Style::default().fg(MUTED)),
+    ]));
     let inner = block.inner(area);
     f.render_widget(block, area);
+    if inner.width < 6 || inner.height == 0 {
+        return;
+    }
+    let inner = if inner.width > 8 {
+        Rect::new(inner.x + 1, inner.y, inner.width - 2, inner.height)
+    } else {
+        inner
+    };
+    let sep = u16::from(inner.height >= 20);
+    let (tools_h, docker_h, usage_h) = if inner.height >= 20 {
+        (4, 4, 3)
+    } else {
+        (3, 3, 2)
+    };
+    let graph_h = inner
+        .height
+        .saturating_sub(tools_h + docker_h + usage_h + 3 * sep)
+        .max(3);
+    let bottom = inner.y + inner.height;
+    let mut cursor = inner.y;
+    let mut next_area = |h: u16| {
+        let avail = bottom.saturating_sub(cursor);
+        let h = h.min(avail);
+        let rect = Rect::new(inner.x, cursor, inner.width, h);
+        cursor += h;
+        rect
+    };
 
-    let sections = Layout::vertical([
-        Constraint::Min(3),
-        Constraint::Length(3),
-        Constraint::Length(3),
-        Constraint::Length(3),
-    ])
-    .split(inner);
-    let graph_area = sections[0];
-    let tools_area = sections[1];
-    let docker_area = sections[2];
-    let usage_area = sections[3];
+    let graph_area = next_area(graph_h);
+    let sep1 = (sep > 0).then(|| next_area(1));
+    let tools_area = next_area(tools_h);
+    let sep2 = (sep > 0).then(|| next_area(1));
+    let docker_area = next_area(docker_h);
+    let sep3 = (sep > 0).then(|| next_area(1));
+    let usage_area = next_area(usage_h);
 
     let graph_lines = app.graph_body_lines(graph_area.height.saturating_sub(1) as usize);
-    draw_titled_lines(f, graph_area, "ATTACK GRAPH", ACCENT, graph_lines);
+    draw_section(f, graph_area, "ATTACK GRAPH", VIOLET, graph_lines);
+    if let Some(rect) = sep1 {
+        draw_rule(f, rect);
+    }
 
-    let mut tool_lines = Vec::new();
+    let tool_lines = sidebar_tool_lines(app, tools_area.height.saturating_sub(1) as usize);
+    draw_section(f, tools_area, "TOOLS", CYAN, tool_lines);
+    if let Some(rect) = sep2 {
+        draw_rule(f, rect);
+    }
+
+    let docker_lines = sidebar_docker_lines(app);
+    draw_section(f, docker_area, "DOCKER", GREEN, docker_lines);
+    if let Some(rect) = sep3 {
+        draw_rule(f, rect);
+    }
+
+    let usage_lines = sidebar_usage_lines(app);
+    draw_section(f, usage_area, "LLM USAGE", ORANGE, usage_lines);
+}
+
+fn sidebar_tool_lines(app: &App, max_lines: usize) -> Vec<Line<'static>> {
     if app.tools.is_empty() {
-        tool_lines.push(Line::styled(
-            "No tool calls yet",
-            Style::default().fg(Color::DarkGray),
-        ));
-    } else {
-        for tool in app.tools.iter().rev().take(2) {
-            let (mark, color, label) = match tool.status {
-                ToolStatus::Running => ("◌", Color::Yellow, "running"),
-                ToolStatus::Allowed => ("✓", Color::Green, "ok"),
-                ToolStatus::Denied => ("⊘", Color::Red, "denied"),
-                ToolStatus::Error => ("✗", Color::Red, "error"),
-            };
+        return vec![Line::from(vec![
+            Span::styled("○ ", Style::default().fg(MUTED)),
+            Span::styled("No tool calls yet", Style::default().fg(MUTED)),
+        ])];
+    }
+    app.tools
+        .iter()
+        .rev()
+        .take(max_lines)
+        .map(|tool| {
+            let (mark, color, status_label) = tool_visual(tool.status);
             let time = tool
                 .elapsed_ms
                 .map(fmt_ms)
                 .unwrap_or_else(|| fmt_ms(tool.started.elapsed().as_millis() as u64));
-            tool_lines.push(Line::from(vec![
-                Span::styled(format!("{mark} "), Style::default().fg(color)),
+            Line::from(vec![
                 Span::styled(
-                    truncate_chars(&tool.name, 18),
-                    Style::default().fg(Color::White),
+                    format!("{mark} "),
+                    Style::default().fg(color).add_modifier(Modifier::BOLD),
                 ),
-                Span::styled(format!(" {label} {time} "), Style::default().fg(color)),
                 Span::styled(
-                    truncate_chars(&tool.summary, 10),
-                    Style::default().fg(Color::DarkGray),
+                    truncate_chars(&tool.name, 16),
+                    Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
                 ),
-            ]));
-        }
-    }
-    draw_titled_lines(f, tools_area, "TOOLS", ACCENT, tool_lines);
-
-    let mut docker_lines = Vec::new();
-    let docker_text = app.docker_summary();
-    docker_lines.push(Line::styled(
-        truncate_chars(&docker_text, inner.width.saturating_sub(1) as usize),
-        docker_style(app),
-    ));
-    if let Some(s) = &app.docker {
-        if !s.containers.is_empty() {
-            let containers: Vec<String> = s
-                .containers
-                .iter()
-                .map(|c| format!("{}:{}", c.name, c.status))
-                .collect();
-            docker_lines.push(Line::styled(
-                truncate_chars(
-                    &containers.join("  "),
-                    inner.width.saturating_sub(1) as usize,
-                ),
-                Style::default().fg(Color::Gray),
-            ));
-        }
-    }
-    if docker_lines.len() < 2 {
-        docker_lines.push(Line::styled(
-            if app.docker_checking {
-                "probing docker..."
-            } else {
-                "F5 or /docker to refresh"
-            },
-            Style::default().fg(Color::DarkGray),
-        ));
-    }
-    draw_titled_lines(f, docker_area, "DOCKER", ACCENT, docker_lines);
-
-    let usage_lines = vec![Line::styled(
-        truncate_chars(&app.usage_summary(), inner.width.saturating_sub(1) as usize),
-        Style::default().fg(Color::Gray),
-    )];
-    draw_titled_lines(f, usage_area, "LLM USAGE", ACCENT, usage_lines);
+                Span::styled(format!(" {status_label}"), Style::default().fg(color)),
+                Span::styled(format!("  {time}"), Style::default().fg(MUTED)),
+            ])
+        })
+        .collect()
 }
 
-fn draw_titled_lines(
-    f: &mut Frame,
-    area: Rect,
-    title: &str,
-    color: Color,
-    lines: Vec<Line<'static>>,
-) {
+fn sidebar_docker_lines(app: &App) -> Vec<Line<'static>> {
+    let mut lines = Vec::new();
+    if app.docker_checking && app.docker.is_none() {
+        lines.push(Line::from(vec![
+            Span::styled(
+                "◌ ",
+                Style::default().fg(AMBER).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled("Probing Docker", Style::default().fg(TEXT2)),
+            Span::styled(" · auto-start", Style::default().fg(MUTED)),
+        ]));
+        lines.push(Line::from(Span::styled(
+            "Builds image on first run",
+            Style::default().fg(MUTED),
+        )));
+        return lines;
+    }
+    let Some(s) = &app.docker else {
+        return vec![
+            Line::from(Span::styled("Status unknown", Style::default().fg(MUTED))),
+            Line::from(vec![
+                chip(" F5 ", SURFACE_HI),
+                Span::styled(" refresh Docker", Style::default().fg(MUTED)),
+            ]),
+        ];
+    };
+    if !s.cli_available {
+        lines.push(Line::from(vec![
+            Span::styled("✗ ", Style::default().fg(RED).add_modifier(Modifier::BOLD)),
+            Span::styled(
+                "CLI not found",
+                Style::default().fg(RED).add_modifier(Modifier::BOLD),
+            ),
+        ]));
+        lines.push(Line::from(Span::styled(
+            "Install Docker or set DOCKER_BIN",
+            Style::default().fg(MUTED),
+        )));
+        return lines;
+    }
+    if !s.daemon_running {
+        lines.push(Line::from(vec![
+            Span::styled(
+                "◌ ",
+                Style::default().fg(AMBER).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(
+                "Daemon offline",
+                Style::default().fg(AMBER).add_modifier(Modifier::BOLD),
+            ),
+        ]));
+        lines.push(Line::from(Span::styled(
+            "Start Docker, then press F5",
+            Style::default().fg(MUTED),
+        )));
+        return lines;
+    }
+    let ver = s.server_version.as_deref().unwrap_or("").trim();
+    let mut first = vec![
+        Span::styled(
+            "● ",
+            Style::default().fg(GREEN).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(
+            "Online",
+            Style::default().fg(GREEN).add_modifier(Modifier::BOLD),
+        ),
+    ];
+    if !ver.is_empty() {
+        first.push(Span::styled(format!(" {ver}"), Style::default().fg(MUTED)));
+    }
+    first.push(label("  image "));
+    match s.image_present {
+        Some(true) => first.push(Span::styled(
+            "ready",
+            Style::default().fg(GREEN).add_modifier(Modifier::BOLD),
+        )),
+        Some(false) => first.push(Span::styled(
+            "missing",
+            Style::default().fg(AMBER).add_modifier(Modifier::BOLD),
+        )),
+        None => first.push(Span::styled("unknown", Style::default().fg(MUTED))),
+    }
+    lines.push(Line::from(first));
+
+    if !s.containers.is_empty() {
+        let mut spans = vec![label("containers ")];
+        for (i, c) in s.containers.iter().take(2).enumerate() {
+            if i > 0 {
+                spans.push(Span::raw(" "));
+            }
+            let color = if c.running {
+                GREEN
+            } else if c.status == "not_found" {
+                MUTED
+            } else {
+                AMBER
+            };
+            spans.push(Span::styled(
+                format!("{}:{}", c.name, c.status),
+                Style::default().fg(color),
+            ));
+        }
+        lines.push(Line::from(spans));
+    }
+    if let Some(err) = &s.error {
+        lines.push(Line::from(vec![
+            Span::styled(
+                "⚠ ",
+                Style::default().fg(AMBER).add_modifier(Modifier::BOLD),
+            ),
+            Span::styled(truncate_chars(err, 34), Style::default().fg(AMBER)),
+        ]));
+    }
+    lines
+}
+
+fn sidebar_usage_lines(app: &App) -> Vec<Line<'static>> {
+    if app.usage.calls == 0 {
+        return vec![
+            Line::from(vec![
+                Span::styled("0 calls", Style::default().fg(TEXT2)),
+                Span::styled("  no tokens yet", Style::default().fg(MUTED)),
+            ]),
+            Line::from(vec![
+                label("model "),
+                Span::styled(
+                    truncate_chars(&app.usage.model, 26),
+                    Style::default().fg(SKY).add_modifier(Modifier::BOLD),
+                ),
+            ]),
+        ];
+    }
+    let mut first = vec![
+        Span::styled(
+            format!(
+                "{} ",
+                if app.usage.calls == 1 {
+                    "1 call".to_string()
+                } else {
+                    format!("{} calls", app.usage.calls)
+                }
+            ),
+            Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+        ),
+        Span::styled(
+            format!("{} tok", fmt_count(app.usage.total_tokens)),
+            Style::default().fg(ORANGE).add_modifier(Modifier::BOLD),
+        ),
+    ];
+    if app.usage.missing_usage_calls < app.usage.calls {
+        first.push(Span::styled(
+            format!(
+                "  in {} / out {}",
+                fmt_count(app.usage.prompt_tokens),
+                fmt_count(app.usage.completion_tokens)
+            ),
+            Style::default().fg(MUTED),
+        ));
+    }
+    let mut second = vec![
+        label("model "),
+        Span::styled(
+            truncate_chars(&app.usage.model, 24),
+            Style::default().fg(SKY).add_modifier(Modifier::BOLD),
+        ),
+    ];
+    if app.usage.missing_usage_calls > 0 {
+        second.push(Span::styled(
+            format!("  {} n/a", app.usage.missing_usage_calls),
+            Style::default().fg(AMBER),
+        ));
+    }
+    vec![Line::from(first), Line::from(second)]
+}
+
+fn draw_section(f: &mut Frame, area: Rect, title: &str, color: Color, lines: Vec<Line<'static>>) {
     if area.height == 0 || area.width == 0 {
         return;
     }
     let mut all = Vec::with_capacity(lines.len() + 1);
-    all.push(Line::styled(
-        format!(" {title} "),
-        Style::default().fg(color).add_modifier(Modifier::BOLD),
-    ));
-    all.extend(lines);
-    f.render_widget(Paragraph::new(all).wrap(Wrap { trim: false }), area);
+    all.push(Line::from(chip(format!(" {title} "), color)));
+    all.extend(
+        lines
+            .into_iter()
+            .take(area.height.saturating_sub(1) as usize),
+    );
+    f.render_widget(Paragraph::new(all), area);
+}
+
+fn draw_rule(f: &mut Frame, area: Rect) {
+    if area.height == 0 || area.width == 0 {
+        return;
+    }
+    let rule = "─".repeat(area.width as usize);
+    f.render_widget(
+        Paragraph::new(Line::styled(rule, Style::default().fg(BORDER))),
+        area,
+    );
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1753,23 +2268,29 @@ fn draw_palette(
             ListItem::new(Line::from(vec![
                 Span::styled(
                     format!("{:<10}", cmd.trim_end()),
-                    Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+                    Style::default().fg(CYAN).add_modifier(Modifier::BOLD),
                 ),
-                Span::styled(*desc, Style::default().fg(Color::Gray)),
+                Span::styled(*desc, Style::default().fg(TEXT2)),
             ]))
         })
         .collect();
     let mut state = ListState::default();
     state.select(Some(app.palette_idx % suggestions.len()));
     let list = List::new(items)
-        .block(
-            Block::bordered()
-                .border_type(BorderType::Rounded)
-                .border_style(Style::default().fg(Color::DarkGray))
-                .title(Span::styled(" Commands ", Style::default().fg(ACCENT))),
+        .block(panel_block(SURFACE_HI, CYAN).title(Line::from(vec![
+            chip(" COMMANDS ", CYAN),
+            Span::styled(
+                " ↑↓ select · Tab complete · Esc close ",
+                Style::default().fg(MUTED),
+            ),
+        ])))
+        .highlight_style(
+            Style::default()
+                .bg(CYAN)
+                .fg(INK)
+                .add_modifier(Modifier::BOLD),
         )
-        .highlight_style(Style::default().bg(Color::DarkGray).fg(Color::White))
-        .highlight_symbol("› ");
+        .highlight_symbol("▸ ");
     f.render_widget(Clear, area);
     f.render_stateful_widget(list, area, &mut state);
 }
@@ -1789,20 +2310,20 @@ fn visible_input(text: &str, cursor: usize, max_width: usize) -> (String, usize)
 }
 
 fn draw_input(f: &mut Frame, app: &mut App, area: Rect) {
-    let border_color = if app.busy_count() > 0 {
-        Color::Yellow
+    let busy = app.busy_count() > 0;
+    let accent = if busy { AMBER } else { CYAN };
+    let title = if busy {
+        format!(" {} {} ", app.spinner(), app.activity().to_uppercase())
     } else {
-        ACCENT
+        " COMMAND ".to_string()
     };
-    let block = Block::bordered()
-        .border_type(BorderType::Rounded)
-        .border_style(Style::default().fg(border_color))
-        .title(Span::styled(
-            format!(" Prompt  ·  {} ", app.activity()),
-            Style::default()
-                .fg(border_color)
-                .add_modifier(Modifier::BOLD),
-        ));
+    let block = panel_block(INSET, accent).title(Line::from(vec![
+        chip(title, accent),
+        Span::styled(
+            "  Enter to send  ·  / for commands",
+            Style::default().fg(MUTED),
+        ),
+    ]));
     let inner = block.inner(area);
     f.render_widget(block, area);
     if inner.width < 4 || inner.height == 0 {
@@ -1816,20 +2337,23 @@ fn draw_input(f: &mut Frame, app: &mut App, area: Rect) {
         Line::from(vec![
             Span::styled(
                 prompt,
-                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+                Style::default().fg(accent).add_modifier(Modifier::BOLD),
             ),
             Span::styled(
-                "Type / for commands or /agent <goal>",
-                Style::default().fg(Color::DarkGray),
+                "Type / for commands  ·  /agent <goal>  ·  /scan <url>",
+                Style::default().fg(MUTED),
             ),
         ])
     } else {
         Line::from(vec![
             Span::styled(
                 prompt,
-                Style::default().fg(ACCENT).add_modifier(Modifier::BOLD),
+                Style::default().fg(accent).add_modifier(Modifier::BOLD),
             ),
-            Span::styled(visible, Style::default().fg(Color::White)),
+            Span::styled(
+                visible,
+                Style::default().fg(TEXT).add_modifier(Modifier::BOLD),
+            ),
         ])
     };
     f.render_widget(Paragraph::new(line), inner);
@@ -1841,22 +2365,46 @@ fn draw_input(f: &mut Frame, app: &mut App, area: Rect) {
 }
 
 fn draw_footer(f: &mut Frame, app: &App, area: Rect) {
-    let full = " Enter send · Tab complete · F2 agents · PgUp/PgDn scroll · Ctrl+C quit";
-    let compact = " Enter · Tab · F2 agents · Ctrl+C";
-    let text = if area.width < 72 {
-        compact
+    if area.height == 0 || area.width == 0 {
+        return;
+    }
+    f.render_widget(Block::default().style(Style::default().bg(SURFACE)), area);
+    let compact = area.width < 72;
+    let pairs: &[(&str, &str)] = if compact {
+        &[("Enter", "send"), ("Tab", "complete"), ("^C", "quit")]
     } else if app.view == View::Agents {
-        " Tab/Shift+Tab agent · ↑↓/PgUp/PgDn scroll · Esc output · Ctrl+C quit"
+        &[
+            ("Tab", "next agent"),
+            ("↑↓", "scroll"),
+            ("Esc", "output"),
+            ("F5", "docker"),
+            ("^C", "quit"),
+        ]
     } else {
-        full
+        &[
+            ("Enter", "send"),
+            ("Tab", "complete"),
+            ("F2", "agents"),
+            ("F5", "docker"),
+            ("PgUp/PgDn", "scroll"),
+            ("^C", "quit"),
+        ]
     };
-    f.render_widget(
-        Paragraph::new(Line::styled(
-            truncate_chars(text, area.width as usize),
-            Style::default().fg(Color::DarkGray),
-        )),
-        area,
-    );
+    let mut spans = vec![Span::raw(" ")];
+    for (i, (key, desc)) in pairs.iter().enumerate() {
+        if i > 0 {
+            spans.push(Span::raw("  "));
+        }
+        spans.push(Span::styled(
+            format!(" {key} "),
+            Style::default()
+                .bg(SURFACE_HI)
+                .fg(TEXT)
+                .add_modifier(Modifier::BOLD),
+        ));
+        spans.push(Span::styled(format!(" {desc}"), Style::default().fg(MUTED)));
+    }
+    f.render_widget(Paragraph::new(Line::from(spans)), area);
 }
 
 /// Run the interactive console. Restores the terminal on both normal exit and error.
@@ -1922,10 +2470,14 @@ mod tests {
         )
     }
 
-    fn render(app: &mut App, w: u16, h: u16) -> String {
+    fn buffer(app: &mut App, w: u16, h: u16) -> ratatui::buffer::Buffer {
         let mut term = Terminal::new(TestBackend::new(w, h)).unwrap();
         term.draw(|f| draw(f, app)).unwrap();
-        let b = term.backend().buffer();
+        term.backend().buffer().clone()
+    }
+
+    fn render(app: &mut App, w: u16, h: u16) -> String {
+        let b = buffer(app, w, h);
         (0..b.area.height)
             .map(|y| {
                 (0..b.area.width)
@@ -1949,8 +2501,17 @@ mod tests {
         assert!(s.contains("ATTACK GRAPH"), "missing graph:\n{s}");
         assert!(s.contains("DOCKER"), "missing docker:\n{s}");
         assert!(s.contains("LLM USAGE"), "missing usage:\n{s}");
-        assert!(s.contains("Prompt"), "missing prompt:\n{s}");
-        assert!(!s.contains("____"), "figlet art should be gone:\n{s}");
+        assert!(s.contains("COMMAND"), "missing prompt:\n{s}");
+        assert!(!s.contains("___"), "banner art should be gone:\n{s}");
+        let b = buffer(&mut app, 120, 34);
+        let cells = b.content();
+        assert!(cells.iter().any(|c| c.bg == CANVAS), "canvas bg missing");
+        assert!(cells.iter().any(|c| c.fg == CYAN), "focus color missing");
+        assert!(cells.iter().any(|c| c.fg == PINK), "codename color missing");
+        assert!(
+            cells.iter().any(|c| c.bg == VIOLET),
+            "active tab fill missing"
+        );
     }
 
     #[test]
@@ -1959,10 +2520,33 @@ mod tests {
         let s = render(&mut app, 80, 24);
         assert!(s.contains("DEEP-EYE"));
         assert!(s.contains("KAGURA"));
-        assert!(s.contains("Docker"));
+        assert!(s.contains("DOCKER"));
         assert!(s.contains("LLM"));
-        assert!(s.contains("Prompt"));
-        assert!(!s.contains("____"), "figlet should not render:\n{s}");
+        assert!(s.contains("COMMAND"));
+        assert!(
+            !s.contains("___") && !s.contains("____"),
+            "banner art should be gone:\n{s}"
+        );
+    }
+
+    #[test]
+    fn narrow_and_agent_empty_states_render_cleanly() {
+        let mut app = app();
+        let s = render(&mut app, 52, 16);
+        assert!(s.contains("DEEP-EYE"));
+        assert!(s.contains("COMMAND"));
+        app.view = View::Agents;
+        let s = render(&mut app, 90, 24);
+        assert!(s.contains("No agent sessions yet"), "{s}");
+        app.output.push("error: bad scope".into());
+        app.view = View::Output;
+        let b = buffer(&mut app, 90, 24);
+        assert!(
+            b.content().iter().any(|c| c.fg == RED),
+            "error color missing"
+        );
+        let s = render(&mut app, 90, 24);
+        assert!(s.contains("bad scope"));
     }
 
     #[test]
