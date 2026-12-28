@@ -1,4 +1,5 @@
 //! Container runtime tests against a fake `docker` script (no Docker, no scans).
+#![cfg(unix)]
 
 use deep_eye_core::scope::{ScopeConfig, ScopePolicy};
 use deep_eye_tools::container::{
