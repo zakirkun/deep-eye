@@ -360,7 +360,7 @@ dependencies = [
 
 [[package]]
 name = "deep-eye-agent"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "async-trait",
  "deep-eye-ai",
@@ -377,7 +377,7 @@ dependencies = [
 
 [[package]]
 name = "deep-eye-ai"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "async-trait",
  "deep-eye-core",
@@ -393,7 +393,7 @@ dependencies = [
 
 [[package]]
 name = "deep-eye-cli"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -422,7 +422,7 @@ dependencies = [
 
 [[package]]
 name = "deep-eye-core"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "inventory",
  "regex",
@@ -437,7 +437,7 @@ dependencies = [
 
 [[package]]
 name = "deep-eye-cve"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "deep-eye-core",
  "flate2",
@@ -453,7 +453,7 @@ dependencies = [
 
 [[package]]
 name = "deep-eye-engine"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "deep-eye-ai",
  "deep-eye-core",
@@ -473,7 +473,7 @@ dependencies = [
 
 [[package]]
 name = "deep-eye-mcp"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "async-trait",
  "reqwest",
@@ -486,7 +486,7 @@ dependencies = [
 
 [[package]]
 name = "deep-eye-skills"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "deep-eye-core",
  "serde",
@@ -496,7 +496,7 @@ dependencies = [
 
 [[package]]
 name = "deep-eye-tools"
-version = "1.5.0"
+version = "1.6.0"
 dependencies = [
  "async-trait",
  "deep-eye-core",

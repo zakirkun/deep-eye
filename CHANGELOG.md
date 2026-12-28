@@ -5,6 +5,24 @@ All notable changes to Deep Eye will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.0.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.6.0] - 2026-12-28 (Kagura)
+
+### Added
+
+- Interactive Ratatui console redesign: midnight mission-control palette, command
+  palette with live filtering, Mission Control sidebar (attack graph, tool activity,
+  Docker status, LLM usage), live agent/sub-agent ReAct view with per-step reasoning,
+  action and observation, semantic status colors, responsive layout, and reduced-motion
+  friendly focus/selection states.
+- CLI `/docker` prints Docker status to the transcript and auto-builds/starts the Kali
+  tools container when Docker is available.
+
+### Changed
+
+- Compact two-row console header replaces the ASCII FIGlet banner.
+- Agent and sub-agent progression, token usage and tool status stream live to the
+  interactive console with secret redaction applied before display.
+
 ## [1.5.0] - 2026-12-28 (Kagura)
 
 ### Added
